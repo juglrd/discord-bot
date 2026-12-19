@@ -6,7 +6,9 @@ import gifFrames from 'gif-frames';
 import sharp from 'sharp';
 
 const openai = process.env.OPENAI_API_KEY ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 0 }) : null;
-const DATA_FILE = './settings.json';
+const DATA_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH
+  ? (process.env.RAILWAY_VOLUME_MOUNT_PATH.endsWith('/') ? process.env.RAILWAY_VOLUME_MOUNT_PATH.slice(0,-1) : process.env.RAILWAY_VOLUME_MOUNT_PATH) + '/settings.json'
+  : './settings.json';
 const DEFAULTS = { prefix: "'", nsfwFilter: true, goreFilter: true, auditChannelId: null, antiInvite: true, antiSpam: true, warnings: {}, channelModes: {}, history: {} };
 function spamFingerprint(text=''){return norm(text).replace(/[^a-z0-9\s]/g,'').replace(/\s+/g,' ').trim();}
 const cache = new Map(), userRate = new Map(), spam = new Map(), mentionSpam = new Map(), imageSpam = new Map(), repeatedSpam = new Map(), activeSpam = new Map(), historyRuntime = new Map(), imageFingerprints = new Map(), dashboard = new Map(), queue = [];
@@ -14,7 +16,19 @@ let active = 0;
 const MAX_CONCURRENCY=1, USER_WINDOW=10000, USER_LIMIT=8, FLOOD_WINDOW=10000, FLOOD_LIMIT=15, MENTION_WINDOW=8000, MENTION_LIMIT=6, IMAGE_WINDOW=10000, IMAGE_LIMIT=6, MAX_QUEUE=100;
 const IMAGE_TYPES=new Set(['image/jpeg','image/jpg','image/png','image/webp','image/gif']);
 const GIF_FRAME_LIMIT=8, GIF_MAX_BYTES=15*1024*1024, REPEAT_WINDOW=15000, REPEAT_LIMIT=3, SIMILARITY_THRESHOLD=0.88, ACTIVE_SPAM_COOLDOWN=7000, MAX_HISTORY=100;
-function load(){try{return JSON.parse(fs.readFileSync(DATA_FILE,'utf8'));}catch{return {};}}
+function load(){
+  try{return JSON.parse(fs.readFileSync(DATA_FILE,'utf8'));}
+  catch{
+    if(process.env.RAILWAY_VOLUME_MOUNT_PATH){
+      try{
+        const legacy=JSON.parse(fs.readFileSync('./settings.json','utf8'));
+        fs.writeFileSync(DATA_FILE,JSON.stringify(legacy,null,2));
+        return legacy;
+      }catch{}
+    }
+    return {};
+  }
+}
 const data=globalThis.__juglrdBotSettings ??= load();
 function save(){try{fs.writeFileSync(DATA_FILE,JSON.stringify(data,null,2));}catch(e){console.error('[mod] settings save failed:',e.message);}}
 function cfg(gid){if(!data[gid])data[gid]=structuredClone(DEFAULTS);data[gid]={...DEFAULTS,...data[gid],warnings:data[gid].warnings||{},channelModes:data[gid].channelModes||{},history:data[gid].history||{}};return data[gid];}
