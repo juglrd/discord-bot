@@ -2,7 +2,9 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import { Client, EmbedBuilder, PermissionsBitField } from 'discord.js';
 
-const DATA_FILE = './settings.json';
+const DATA_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH
+  ? (process.env.RAILWAY_VOLUME_MOUNT_PATH.endsWith('/') ? process.env.RAILWAY_VOLUME_MOUNT_PATH.slice(0,-1) : process.env.RAILWAY_VOLUME_MOUNT_PATH) + '/settings.json'
+  : './settings.json';
 const cache = new Map();
 const inflight = new Map();
 const GOOGLE_KEY = process.env.GOOGLE_SAFE_BROWSING_API_KEY || '';
@@ -23,7 +25,19 @@ const SHORTENER_HOSTS = new Set([
   'bit.ly', 'tinyurl.com', 't.co', 'is.gd', 'cutt.ly', 'rb.gy', 'shorturl.at', 'rebrand.ly'
 ]);
 
-function load(){try{return JSON.parse(fs.readFileSync(DATA_FILE,'utf8'));}catch{return {};}}
+function load(){
+  try{return JSON.parse(fs.readFileSync(DATA_FILE,'utf8'));}
+  catch{
+    if(process.env.RAILWAY_VOLUME_MOUNT_PATH){
+      try{
+        const legacy=JSON.parse(fs.readFileSync('./settings.json','utf8'));
+        fs.writeFileSync(DATA_FILE,JSON.stringify(legacy,null,2));
+        return legacy;
+      }catch{}
+    }
+    return {};
+  }
+}
 const data=globalThis.__juglrdBotSettings ??= load();
 function cfg(gid){if(!data[gid])data[gid]={};return data[gid];}
 function isMod(member){return !!(member?.permissions?.has(PermissionsBitField.Flags.ManageGuild)||member?.permissions?.has(PermissionsBitField.Flags.ManageMessages)||member?.permissions?.has(PermissionsBitField.Flags.Administrator));}
