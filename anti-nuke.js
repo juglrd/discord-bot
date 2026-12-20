@@ -6,7 +6,7 @@ const DATA_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH
   ? path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'anti-nuke.json')
   : './anti-nuke.json';
 const WINDOW_MS = 10_000;
-const DEFAULT_THRESHOLDS = { ban: 5, kick: 5, channelDelete: 3, channelCreate: 5, roleDelete: 4, roleCreate: 4, roleUpdate: 4 };
+const DEFAULT_THRESHOLDS = { ban: 5, kick: 5, channelDelete: 3, channelCreate: 5 };
 const DEFAULTS = { enabled: false, logChannelId: null, trustedUserIds: [], thresholds: DEFAULT_THRESHOLDS };
 let settings = {};
 try { settings = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch {}
@@ -145,7 +145,7 @@ async function auditAndTrack(guild, action, auditType, targetId, details, affect
   setTimeout(() => recentActions.delete(dedupe), 15_000);
   await track(guild, action, executor, details, affected);
 }
-export function antiNukeCommand() {
+export function setAntiNukeLogChannel(guildId, channelId) {\n  const c = cfg(guildId); c.logChannelId = channelId; save();\n}\nexport function antiNukeCommand() {
   return new SlashCommandBuilder().setName('antinuke').setDescription('Configure Chug anti-nuke protection')
     .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild)
     .addSubcommand(s => s.setName('on').setDescription('Enable anti-nuke protection'))
@@ -161,7 +161,7 @@ export async function handleAntiNukeCommand(i) {
     c.enabled = true; save();
     const channel = await i.guild.channels.fetch(c.logChannelId).catch(() => null);
     if (channel?.isTextBased()) await channel.send({ content: '@everyone **Chug Anti-Nuke is now enabled.** Server protection is active.', allowedMentions: { parse: ['everyone'] } }).catch(() => {});
-    await log(i.guild, 'Anti-nuke enabled', 'Protection is active. Thresholds: bans/kicks 5, channel deletes 3, channel creates 5, role changes 4 (within 10 seconds).', 0x57b77a);
+    await log(i.guild, 'Anti-nuke enabled', 'Protection is active. Thresholds: bans/kicks 5, channel deletes 3, channel creates 5 (within 10 seconds); role changes, webhooks and bot additions are logged.', 0x57b77a);
     return i.reply({ content: '🛡️ Chug anti-nuke is now enabled. Activation alert sent to the audit channel.', ephemeral: true });
   }
   if (action === 'off') {
