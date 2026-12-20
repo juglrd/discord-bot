@@ -261,7 +261,7 @@ export function startDashboard(client, getSettings) {
         const q = String(url.searchParams.get('q') || '').trim().slice(0, 100);
         if (!q) return send(res, 400, { error: 'Enter a username or Discord ID.' });
         let members;
-        if (/^\\d{17,20}$/.test(q)) {
+        if (/^\d{17,20}$/.test(q)) {
           const member = await guild.members.fetch(q).catch(() => null);
           members = member ? [member] : [];
         } else {
@@ -272,7 +272,7 @@ export function startDashboard(client, getSettings) {
       }
       if (url.pathname.startsWith('/api/users/') && url.pathname.endsWith('/scan')) {
         if (!session || session.userId !== process.env.DASHBOARD_OWNER_ID) return send(res, 401, { error: 'Unauthorised' });
-        const match = url.pathname.match(/^\\/api\\/users\\/(\\d{17,20})\\/scan$/);
+        const match = url.pathname.match(/^\/api\/users\/(\d{17,20})\/scan$/);
         if (!match) return send(res, 400, { error: 'Invalid Discord user ID.' });
         const guild = client.guilds.cache.get(GUILD_ID);
         const member = guild ? await guild.members.fetch(match[1]).catch(() => null) : null;
