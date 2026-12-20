@@ -79,21 +79,21 @@ async function safeBrowsing(urls){
   for(let i=0;i<urls.length;i+=GOOGLE_BATCH){
     const batch=urls.slice(i,i+GOOGLE_BATCH);
     try{
-      const res=await fetch(`https://safebrowsing.googleapis.com/v4/threatMatches:find?key=${encodeURIComponent(GOOGLE_KEY)}`,{
-        method:'POST',headers:{'content-type':'application/json'},
-        body:JSON.stringify({
-          client:{clientId:'discord-content-moderator',clientVersion:'1.0.0'},
-          threatInfo:{
-            threatTypes:['MALWARE','SOCIAL_ENGINEERING','UNWANTED_SOFTWARE','POTENTIALLY_HARMFUL_APPLICATION'],
-            platformTypes:['ANY_PLATFORM'],threatEntryTypes:['URL'],
-            threatEntries:batch.map(url=>({url}))
-          }
-        })
-      });
-      if(!res.ok){console.error('[link] Safe Browsing lookup failed:',res.status);continue;}
+      const params=new URLSearchParams({key:GOOGLE_KEY,alt:'json'});
+      for(const url of batch)params.append('urls',url);
+      const res=await fetch('https://safebrowsing.googleapis.com/v5alpha1/urls:search?'+params.toString(),{method:'GET',headers:{accept:'application/json'}});
+      if(!res.ok){
+        const detail=await res.text().catch(()=>'');
+        console.error('[link] Safe Browsing v5 URL lookup failed:',res.status,detail.slice(0,300));
+        continue;
+      }
       const body=await res.json();
-      for(const match of body.matches||[])if(match.threat?.url)result.set(match.threat.url,match.threatType||'unsafe URL');
-    }catch(e){console.error('[link] Safe Browsing request failed:',e?.message||e);}
+      for(const threat of body.threats||[]){
+        if(!threat.url)continue;
+        const types=Array.isArray(threat.threatTypes)?threat.threatTypes:[];
+        result.set(threat.url,types.join(', ')||'unsafe URL');
+      }
+    }catch(e){console.error('[link] Safe Browsing v5 request failed:',e?.message||e);}
   }
   return result;
 }
@@ -108,20 +108,39 @@ async function audit(guild,title,body){
   const ch=guild.channels.cache.get(channelId);if(!ch?.isTextBased())return;
   await ch.send({embeds:[new EmbedBuilder().setTitle(title).setDescription(body.slice(0,3900)).setColor(0xed4245).setTimestamp()]}).catch(()=>{});
 }
+function discordInvitesFromText(text=''){
+  const matches=text.match(/(?:https?:\/\/)?(?:www\.)?(?:discord\.gg|discord(?:app)?\.com\/invite)\/[A-Za-z0-9-]+(?:\?[^\s<>]*)?/gi)||[];
+  return matches.filter(raw=>{
+    try{
+      const url=new URL(/^https?:\/\//i.test(raw)?raw:'https://'+raw);
+      return (url.hostname==='discord.gg'&&url.pathname.length>1)
+        ||((url.hostname==='discord.com'||url.hostname==='discordapp.com')&&/^\/invite\/[A-Za-z0-9-]+$/i.test(url.pathname));
+    }catch{return false;}
+  });
+}
 async function inspect(message){
   if(!message?.guild||message.author?.bot)return;
-  const links=urlsFromText(message.content||'');if(!links.length)return;
+  const text=message.content||'';
   const reasons=[];
-  for(const item of links){const local=localVerdict(item);if(local)reasons.push({url:item.raw,reason:local});}
+  if(cfg(message.guild.id).antiInvite!==false){
+    for(const invite of discordInvitesFromText(text))reasons.push({url:invite,reason:'Discord invite link'});
+  }
+  const links=urlsFromText(text);
+  for(const item of links){
+    const local=localVerdict(item);
+    if(local&&!reasons.some(r=>r.url===item.raw))reasons.push({url:item.raw,reason:local});
+  }
   const reputationUrls=links.filter(x=>!reasons.some(r=>r.url===x.raw)).map(x=>x.url.href);
   const safe=await reputation(reputationUrls);
-  for(const item of links){const v=safe.get(item.url.href);if(v)reasons.push({url:item.raw,reason:`Google Safe Browsing: ${v}`});}
+  for(const item of links){
+    const v=safe.get(item.url.href);
+    if(v&&!reasons.some(r=>r.url===item.raw))reasons.push({url:item.raw,reason:'Google Safe Browsing: '+v});
+  }
   if(!reasons.length)return;
   const deleted=await message.delete().then(()=>true).catch(()=>false);
   if(!deleted)return;
-  await audit(message.guild,'🚫 Link deleted',`${message.author} • **Channel:** <#${message.channel.id}>\n**Message ID:** \`${message.id}\`\n**Reason:** ${reasons.map(x=>`${x.reason} — \`${x.url}\``).join('\n')}\n**Message:** ${(message.content||'[link/attachment]').slice(0,700).replace(/`/g,'ˋ')}`);
+  await audit(message.guild,'🚫 Link deleted',message.author+' • **Channel:** <#'+message.channel.id+'>\nMessage ID: '+message.id+'\nReason: '+reasons.map(x=>x.reason+' — '+x.url).join('\n')+'\nMessage: '+(text||'[link/attachment]').slice(0,700).replaceAll(String.fromCharCode(96),'ˋ'));
 }
-
 export function installLinkSecurity(client){
   if(!client.__linkSecurityInstalled){
     client.__linkSecurityInstalled=true;
