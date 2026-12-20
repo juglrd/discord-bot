@@ -29,7 +29,7 @@ console.log('[startup] Discord client constructed');
 const DATA_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH
   ? (process.env.RAILWAY_VOLUME_MOUNT_PATH.endsWith('/') ? process.env.RAILWAY_VOLUME_MOUNT_PATH.slice(0,-1) : process.env.RAILWAY_VOLUME_MOUNT_PATH) + '/settings.json'
   : './settings.json';
-const DEFAULTS = { nsfwFilter: true, goreFilter: true, auditChannelId: null, auditWebhook: null, antiInvite: true, antiSpam: true, warnings: {}, strikes: {}, strikeChannelId: null, strikeBoardMessageId: null, commandBlacklist: {}, skullLeaderSince: null, confessionChannelId: null, confessionFilteredWords: [] };
+const DEFAULTS = { nsfwFilter: true, goreFilter: true, auditChannelId: null, auditWebhook: null, antiInvite: true, antiSpam: true, warns: {}, strikes: {}, strikeChannelId: null, strikeBoardMessageId: null, commandBlacklist: {}, skullLeaderSince: null, confessionChannelId: null, confessionFilteredWords: [] };
 const STRIKE_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 const STRIKE_APPEAL_PREFIX = 'strike_appeal:';
 
@@ -48,7 +48,7 @@ function loadData(){
 }
 const data = globalThis.__juglrdBotSettings ??= loadData();
 function saveData(){ try { fs.writeFileSync(DATA_FILE, JSON.stringify(data,null,2)); } catch(e) { console.error('Could not save settings:', e.message); } }
-function getConfig(guildId){ if(!data[guildId]) data[guildId]=structuredClone(DEFAULTS); data[guildId]={...DEFAULTS,...data[guildId],warnings:data[guildId].warnings||{},strikes:data[guildId].strikes&&typeof data[guildId].strikes==='object'?data[guildId].strikes:{},commandBlacklist:data[guildId].commandBlacklist&&typeof data[guildId].commandBlacklist==='object'?data[guildId].commandBlacklist:{},skulls:data[guildId].skulls&&typeof data[guildId].skulls==='object'?data[guildId].skulls:{},skullReactionAwards:data[guildId].skullReactionAwards&&typeof data[guildId].skullReactionAwards==='object'?data[guildId].skullReactionAwards:{},history:data[guildId].history&&typeof data[guildId].history==='object'?data[guildId].history:{},modActions:Array.isArray(data[guildId].modActions)?data[guildId].modActions:[],confessionFilteredWords:Array.isArray(data[guildId].confessionFilteredWords)?data[guildId].confessionFilteredWords:[],confessionOwners:data[guildId].confessionOwners&&typeof data[guildId].confessionOwners==='object'?data[guildId].confessionOwners:{}}; delete data[guildId].prefix; return data[guildId]; }
+function getConfig(guildId){ if(!data[guildId]) data[guildId]=structuredClone(DEFAULTS); data[guildId]={...DEFAULTS,...data[guildId],warns:data[guildId].warns||{},strikes:data[guildId].strikes&&typeof data[guildId].strikes==='object'?data[guildId].strikes:{},commandBlacklist:data[guildId].commandBlacklist&&typeof data[guildId].commandBlacklist==='object'?data[guildId].commandBlacklist:{},skulls:data[guildId].skulls&&typeof data[guildId].skulls==='object'?data[guildId].skulls:{},skullReactionAwards:data[guildId].skullReactionAwards&&typeof data[guildId].skullReactionAwards==='object'?data[guildId].skullReactionAwards:{},history:data[guildId].history&&typeof data[guildId].history==='object'?data[guildId].history:{},modActions:Array.isArray(data[guildId].modActions)?data[guildId].modActions:[],confessionFilteredWords:Array.isArray(data[guildId].confessionFilteredWords)?data[guildId].confessionFilteredWords:[],confessionOwners:data[guildId].confessionOwners&&typeof data[guildId].confessionOwners==='object'?data[guildId].confessionOwners:{}}; delete data[guildId].prefix; return data[guildId]; }
 function recordModerationCase(guildId,moderatorId,targetId,action,reason,channelId){const c=getConfig(guildId),entry={type:action,action,moderatorId,channelId,details:{reason:String(reason||'No reason provided').slice(0,500)},at:new Date().toISOString()};c.history[targetId]??=[];c.history[targetId].push(entry);c.history[targetId]=c.history[targetId].slice(-100);c.modActions.push({moderatorId,targetId,action,at:entry.at});c.modActions=c.modActions.slice(-500);saveData();}
 function isMod(member){ return !!(member?.permissions.has(PermissionsBitField.Flags.ManageGuild)||member?.permissions.has(PermissionsBitField.Flags.ManageMessages)||member?.permissions.has(PermissionsBitField.Flags.Administrator)); }
 function canBan(member){ return !!member?.permissions.has(PermissionsBitField.Flags.BanMembers); }
@@ -280,7 +280,7 @@ async function interactionLog(interaction,name,result='used'){
 }
 function parseDuration(input){ const m=String(input||'').match(/^(\d+)(s|m|h|d)$/i); return m ? Number(m[1])*({s:1000,m:60000,h:3600000,d:86400000}[m[2].toLowerCase()]) : null; }
 function formatDuration(ms){ for(const [u,v] of [['d',86400000],['h',3600000],['m',60000],['s',1000]]) if(ms>=v)return `${Math.round(ms/v)}${u}`; return '0s'; }
-function helpText(){ return '**SUM commands**\n\n**Protection**\n`/config` • View server protection status\n`/nsfw` • Configure NSFW filtering\n`/gore` • Configure gore filtering\n`/antiinvite` • Configure invite protection\n`/antispam` • Configure spam protection\n`/privacyprotection` • Configure personal-information scanning\n`/channelmode` • Set channel detection mode\n`/setlogs` • Set the moderation log channel\n\n**Moderation**\n`/warn`, `/warnings`, `/clearwarnings`\n`/timeout`, `/kick`, `/ban`\n`/lock`, `/unlock`, `/slowmode`\n\n**Skulls & community**\n`/skulls`, `/skullboard`, `/addskulls`, `/removeskulls`\n`/rank`, `/blacklist`, `/strike`, `/paststrikes`'; }
+function helpText(){ return '**SUM commands**\n\n**Protection**\n`/config` • View server protection status\n`/nsfw` • Configure NSFW filtering\n`/gore` • Configure gore filtering\n`/invites` • Configure invite protection\n`/spam` • Configure spam protection\n`/privacy` • Configure personal-information scanning\n`/mode` • Set channel detection mode\n`/logs` • Set the moderation log channel\n\n**Moderation**\n`/warn`, `/warns`, `/clearwarns`\n`/timeout`, `/kick`, `/ban`\n`/lock`, `/unlock`, `/slowmode`\n\n**Skulls & community**\n`/skulls`, `/skulltop`, `/giveskulls`, `/takeskulls`\n`/rank`, `/cmdblock`, `/strike`, `/oldstrikes`'; }
 function configurePanel(guild,cfg,page='home'){
   const title='Server configuration';
   const base=new EmbedBuilder().setColor(0x17191d).setTitle(title).setDescription('Manage Chug protection settings for **'+guild.name+'**.\nChanges save automatically.');
@@ -318,43 +318,43 @@ const slashCommands=[
  new SlashCommandBuilder().setName('ping').setDescription('Test the bot connection'),
  new SlashCommandBuilder().setName('nsfw').setDescription('Toggle NSFW filter').addStringOption(o=>o.setName('state').setDescription('on/off').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})),
  new SlashCommandBuilder().setName('gore').setDescription('Toggle gore filter').addStringOption(o=>o.setName('state').setDescription('on/off').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})),
- new SlashCommandBuilder().setName('setlogs').setDescription('Set audit log channel').addChannelOption(o=>o.setName('channel').setDescription('Log channel').addChannelTypes(ChannelType.GuildText).setRequired(true)),
+ new SlashCommandBuilder().setName('logs').setDescription('Set audit log channel').addChannelOption(o=>o.setName('channel').setDescription('Log channel').addChannelTypes(ChannelType.GuildText).setRequired(true)),
  new SlashCommandBuilder().setName('config').setDescription('Open interactive server settings').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild),
  new SlashCommandBuilder().setName('warn').setDescription('Warn member').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason')),
- new SlashCommandBuilder().setName('warnings').setDescription('View warnings').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
- new SlashCommandBuilder().setName('clearwarnings').setDescription('Clear warnings').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
+ new SlashCommandBuilder().setName('warns').setDescription('View warns').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
+ new SlashCommandBuilder().setName('clearwarns').setDescription('Clear warns').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
  new SlashCommandBuilder().setName('timeout').setDescription('Timeout member').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addStringOption(o=>o.setName('duration').setDescription('e.g. 10m').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason')),
  new SlashCommandBuilder().setName('kick').setDescription('Kick member').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason')),
  new SlashCommandBuilder().setName('ban').setDescription('Ban member').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason')),
  new SlashCommandBuilder().setName('lock').setDescription('Lock current channel'),
  new SlashCommandBuilder().setName('unlock').setDescription('Unlock current channel'),
  new SlashCommandBuilder().setName('slowmode').setDescription('Set slowmode').addIntegerOption(o=>o.setName('seconds').setDescription('0-21600').setMinValue(0).setMaxValue(21600).setRequired(true)),
- new SlashCommandBuilder().setName('antiinvite').setDescription('Toggle invite blocking').addStringOption(o=>o.setName('state').setDescription('on/off').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})),
- new SlashCommandBuilder().setName('antispam').setDescription('Toggle anti-spam').addStringOption(o=>o.setName('state').setDescription('on/off').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})),
- new SlashCommandBuilder().setName('modpanel').setDescription('Open moderation dashboard'),
- new SlashCommandBuilder().setName('modstats').setDescription('Show moderation statistics'),
- new SlashCommandBuilder().setName('userinfo').setDescription('View a detailed user profile').addUserOption(o=>o.setName('user').setDescription('User to inspect').setRequired(false)),
- new SlashCommandBuilder().setName('serverinfo').setDescription('View server statistics'),
+ new SlashCommandBuilder().setName('invites').setDescription('Toggle invite blocking').addStringOption(o=>o.setName('state').setDescription('on/off').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})),
+ new SlashCommandBuilder().setName('spam').setDescription('Toggle anti-spam').addStringOption(o=>o.setName('state').setDescription('on/off').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})),
+ new SlashCommandBuilder().setName('mod').setDescription('Open moderation dashboard'),
+ new SlashCommandBuilder().setName('mstats').setDescription('Show moderation statistics'),
+ new SlashCommandBuilder().setName('user').setDescription('View a detailed user profile').addUserOption(o=>o.setName('user').setDescription('User to inspect').setRequired(false)),
+ new SlashCommandBuilder().setName('server').setDescription('View server statistics'),
  new SlashCommandBuilder().setName('avatar').setDescription('View a user avatar').addUserOption(o=>o.setName('user').setDescription('User').setRequired(false)),
  new SlashCommandBuilder().setName('banner').setDescription('View a user banner').addUserOption(o=>o.setName('user').setDescription('User').setRequired(false)),
- new SlashCommandBuilder().setName('roleinfo').setDescription('View detailed role information').addRoleOption(o=>o.setName('role').setDescription('Role to inspect').setRequired(true)),
+ new SlashCommandBuilder().setName('role').setDescription('View detailed role information').addRoleOption(o=>o.setName('role').setDescription('Role to inspect').setRequired(true)),
  new SlashCommandBuilder().setName('poll').setDescription('Create an interactive poll').addStringOption(o=>o.setName('question').setDescription('Poll question').setMaxLength(180).setRequired(true)).addStringOption(o=>o.setName('option1').setDescription('First option').setMaxLength(80).setRequired(true)).addStringOption(o=>o.setName('option2').setDescription('Second option').setMaxLength(80).setRequired(true)).addStringOption(o=>o.setName('option3').setDescription('Third option').setMaxLength(80)).addStringOption(o=>o.setName('option4').setDescription('Fourth option').setMaxLength(80)).addStringOption(o=>o.setName('option5').setDescription('Fifth option').setMaxLength(80)),
- new SlashCommandBuilder().setName('confess').setDescription('Configure or submit a server confession').addSubcommand(s=>s.setName('send').setDescription('Submit a confession').addStringOption(o=>o.setName('message').setDescription('Your confession').setMaxLength(1800).setRequired(true)).addBooleanOption(o=>o.setName('reveal').setDescription('Show that you sent this confession'))).addSubcommand(s=>s.setName('channel').setDescription('Set the channel where confessions are posted').addChannelOption(o=>o.setName('channel').setDescription('Confession channel').addChannelTypes(ChannelType.GuildText).setRequired(true))).addSubcommand(s=>s.setName('add-word').setDescription('Block a word or phrase in confessions').addStringOption(o=>o.setName('word').setDescription('Word or phrase to block').setMaxLength(80).setRequired(true))).addSubcommand(s=>s.setName('remove-word').setDescription('Remove a blocked word or phrase').addStringOption(o=>o.setName('word').setDescription('Word or phrase to unblock').setMaxLength(80).setRequired(true))),
- new SlashCommandBuilder().setName('purge').setDescription('Bulk-delete messages with optional filters').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageMessages).addIntegerOption(o=>o.setName('amount').setDescription('Maximum messages to scan (1-100)').setMinValue(1).setMaxValue(100).setRequired(true)).addUserOption(o=>o.setName('user').setDescription('Only messages from this user')).addStringOption(o=>o.setName('contains').setDescription('Only messages containing this text').setMaxLength(100)).addBooleanOption(o=>o.setName('bots_only').setDescription('Only delete bot messages')),
+ new SlashCommandBuilder().setName('confess').setDescription('Configure or submit a server confession').addSubcommand(s=>s.setName('post').setDescription('Submit a confession').addStringOption(o=>o.setName('message').setDescription('Your confession').setMaxLength(1800).setRequired(true)).addBooleanOption(o=>o.setName('reveal').setDescription('Show that you sent this confession'))).addSubcommand(s=>s.setName('set').setDescription('Set the channel where confessions are posted').addChannelOption(o=>o.setName('channel').setDescription('Confession channel').addChannelTypes(ChannelType.GuildText).setRequired(true))).addSubcommand(s=>s.setName('block').setDescription('Block a word or phrase in confessions').addStringOption(o=>o.setName('word').setDescription('Word or phrase to block').setMaxLength(80).setRequired(true))).addSubcommand(s=>s.setName('unblock').setDescription('Remove a blocked word or phrase').addStringOption(o=>o.setName('word').setDescription('Word or phrase to unblock').setMaxLength(80).setRequired(true))),
+ new SlashCommandBuilder().setName('clear').setDescription('Bulk-delete messages with optional filters').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageMessages).addIntegerOption(o=>o.setName('amount').setDescription('Maximum messages to scan (1-100)').setMinValue(1).setMaxValue(100).setRequired(true)).addUserOption(o=>o.setName('user').setDescription('Only messages from this user')).addStringOption(o=>o.setName('contains').setDescription('Only messages containing this text').setMaxLength(100)).addBooleanOption(o=>o.setName('bots_only').setDescription('Only delete bot messages')),
  new SlashCommandBuilder().setName('cases').setDescription('View a member moderation case history').addUserOption(o=>o.setName('user').setDescription('Member to inspect').setRequired(true)),
  new SlashCommandBuilder().setName('history').setDescription('Show a member moderation history').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
  new SlashCommandBuilder().setName('why').setDescription('Explain recent moderation detections').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
  new SlashCommandBuilder().setName('strike').setDescription('Give a 30-day staff strike').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild).addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason').setRequired(true)),
- new SlashCommandBuilder().setName('strikesetup').setDescription('Set up the strike system in this channel').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild),
- new SlashCommandBuilder().setName('removestrike').setDescription('Remove an active strike').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild).addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addIntegerOption(o=>o.setName('number').setDescription('Strike number').setMinValue(1).setRequired(true)),
- new SlashCommandBuilder().setName('paststrikes').setDescription('View a member\'s past strikes').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild).addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
+ new SlashCommandBuilder().setName('ssetup').setDescription('Set up the strike system in this channel').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild),
+ new SlashCommandBuilder().setName('unstrike').setDescription('Remove an active strike').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild).addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addIntegerOption(o=>o.setName('number').setDescription('Strike number').setMinValue(1).setRequired(true)),
+ new SlashCommandBuilder().setName('oldstrikes').setDescription('View a member\'s past strikes').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild).addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
  new SlashCommandBuilder().setName('skulls').setDescription('Show skull count').addUserOption(o=>o.setName('user').setDescription('User to check').setRequired(false)),
- new SlashCommandBuilder().setName('skullboard').setDescription('Show the top 10 skulls'),
- new SlashCommandBuilder().setName('addskulls').setDescription('Add skulls to a user').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild).addUserOption(o=>o.setName('user').setDescription('User receiving skulls').setRequired(true)).addIntegerOption(o=>o.setName('amount').setDescription('Amount to add').setMinValue(1).setMaxValue(100000).setRequired(true)),
- new SlashCommandBuilder().setName('removeskulls').setDescription('Remove skulls from a user').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild).addUserOption(o=>o.setName('user').setDescription('User losing skulls').setRequired(true)).addIntegerOption(o=>o.setName('amount').setDescription('Amount to remove').setMinValue(1).setMaxValue(100000).setRequired(true)),
- new SlashCommandBuilder().setName('blacklist').setDescription("Block or unblock a user from using this bot's commands").addSubcommand(s=>s.setName('add').setDescription('Block a user').addUserOption(o=>o.setName('user').setDescription('User to block').setRequired(true))).addSubcommand(s=>s.setName('remove').setDescription('Allow a user again').addUserOption(o=>o.setName('user').setDescription('User to unblock').setRequired(true))),
- new SlashCommandBuilder().setName('channelmode').setDescription('Set detection mode for this channel').addStringOption(o=>o.setName('mode').setDescription('Detection mode').setRequired(true).addChoices({name:'normal',value:'normal'},{name:'strict',value:'strict'},{name:'media',value:'media'},{name:'off',value:'off'})),
- new SlashCommandBuilder().setName('privacyprotection').setDescription('Configure automatic removal of exposed personal information').addStringOption(o=>o.setName('state').setDescription('Enable or disable privacy protection').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})).addStringOption(o=>o.setName('scope').setDescription('What should be scanned').setRequired(true).addChoices({name:'Text',value:'text'},{name:'Images',value:'images'},{name:'Both',value:'both'}))
+ new SlashCommandBuilder().setName('skulltop').setDescription('Show the top 10 skulls'),
+ new SlashCommandBuilder().setName('giveskulls').setDescription('Add skulls to a user').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild).addUserOption(o=>o.setName('user').setDescription('User receiving skulls').setRequired(true)).addIntegerOption(o=>o.setName('amount').setDescription('Amount to add').setMinValue(1).setMaxValue(100000).setRequired(true)),
+ new SlashCommandBuilder().setName('takeskulls').setDescription('Remove skulls from a user').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild).addUserOption(o=>o.setName('user').setDescription('User losing skulls').setRequired(true)).addIntegerOption(o=>o.setName('amount').setDescription('Amount to remove').setMinValue(1).setMaxValue(100000).setRequired(true)),
+ new SlashCommandBuilder().setName('cmdblock').setDescription("Block or unblock a user from using this bot's commands").addSubcommand(s=>s.setName('add').setDescription('Block a user').addUserOption(o=>o.setName('user').setDescription('User to block').setRequired(true))).addSubcommand(s=>s.setName('remove').setDescription('Allow a user again').addUserOption(o=>o.setName('user').setDescription('User to unblock').setRequired(true))),
+ new SlashCommandBuilder().setName('mode').setDescription('Set detection mode for this channel').addStringOption(o=>o.setName('mode').setDescription('Detection mode').setRequired(true).addChoices({name:'normal',value:'normal'},{name:'strict',value:'strict'},{name:'media',value:'media'},{name:'off',value:'off'})),
+ new SlashCommandBuilder().setName('privacy').setDescription('Configure automatic removal of exposed personal information').addStringOption(o=>o.setName('state').setDescription('Enable or disable privacy protection').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})).addStringOption(o=>o.setName('scope').setDescription('What should be scanned').setRequired(true).addChoices({name:'Text',value:'text'},{name:'Images',value:'images'},{name:'Both',value:'both'}))
 ].map(c=>c.toJSON());
 
 client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
@@ -453,10 +453,10 @@ client.on('interactionCreate',async i=>{
     return;
   }
 
-  if(i.isChatInputCommand()&&i.commandName!=='blacklist'&&commandGuard.isBlacklisted(i.guild.id,i.user.id))return i.reply({content:"❌ You are command blacklisted and cannot use this bot's commands.",ephemeral:true}).catch(()=>{});
+  if(i.isChatInputCommand()&&i.commandName!=='cmdblock'&&commandGuard.isBlacklisted(i.guild.id,i.user.id))return i.reply({content:"❌ You are command blacklisted and cannot use this bot's commands.",ephemeral:true}).catch(()=>{});
 
-  // Acknowledge /skullboard immediately before any async leaderboard work.
-  if(i.isChatInputCommand()&&i.commandName==='skullboard'){
+  // Acknowledge /skulltop immediately before any async leaderboard work.
+  if(i.isChatInputCommand()&&i.commandName==='skulltop'){
     try{
       await i.reply({embeds:[skullboardEmbed(i.guild,i.user.id)],allowedMentions:{users:[]}});
     }catch(e){
@@ -486,15 +486,15 @@ client.on('interactionCreate',async i=>{
   }
 
   const cfg=getConfig(i.guild.id);
-  const filterCommands=['nsfw','gore','setlogs','config','antiinvite','antispam'];
-  const moderationCommands=['warn','warnings','clearwarnings','timeout','kick','ban','lock','unlock','slowmode'];
-  const advancedCommands=['modpanel','modstats','history','cases','why','channelmode','privacyprotection'];
+  const filterCommands=['nsfw','gore','logs','config','invites','spam'];
+  const moderationCommands=['warn','warns','clearwarns','timeout','kick','ban','lock','unlock','slowmode'];
+  const advancedCommands=['mod','mstats','history','cases','why','mode','privacy'];
   if(advancedCommands.includes(i.commandName)){
     const handler=globalThis.__juglrdModerationInteractionHandler;
     if(typeof handler==='function')return handler(i);
     return i.reply({content:'❌ Moderation systems are still loading. Please try again in a moment.',ephemeral:true}).catch(()=>{});
   }
-  const handledCommands=new Set(['help','config','userinfo','serverinfo','avatar','banner','roleinfo','poll','confess','purge','strike','strikesetup','removestrike','paststrikes','skulls','skullboard','addskulls','removeskulls','blacklist','antinuke',...filterCommands,...moderationCommands]);
+  const handledCommands=new Set(['help','config','user','server','avatar','banner','role','poll','confess','clear','strike','ssetup','unstrike','oldstrikes','skulls','skulltop','giveskulls','takeskulls','cmdblock','nuke',...filterCommands,...moderationCommands]);
   const replyError=async e=>{
     console.error('Interaction failed:',e?.stack||e?.message||e);
     if(!i.replied&&!i.deferred)await i.reply({embeds:[serverEmbed(i.guild,'❌ Error','Something went wrong.',0xed4245)],ephemeral:true}).catch(()=>{});
@@ -557,8 +557,8 @@ client.on('interactionCreate',async i=>{
       return i.reply({content:'✅ Private appeal thread created: <#'+thread.id+'>',ephemeral:true});
     }
     if(!i.isChatInputCommand())return;
-    if(i.commandName==='antinuke')return handleAntiNukeCommand(i);
-    if(i.commandName==='userinfo'||i.commandName==='serverinfo'||i.commandName==='avatar'||i.commandName==='banner'||i.commandName==='roleinfo'){
+    if(i.commandName==='nuke')return handleAntiNukeCommand(i);
+    if(i.commandName==='user'||i.commandName==='server'||i.commandName==='avatar'||i.commandName==='banner'||i.commandName==='role'){
       const targetUser=i.options.getUser('user')||i.user;
       if(i.commandName==='avatar')return i.reply({embeds:[new EmbedBuilder().setColor(UI.panel).setTitle(targetUser.username+' · Avatar').setImage(targetUser.displayAvatarURL({size:1024,extension:'png'})).setURL(targetUser.displayAvatarURL({size:4096,extension:'png'}))]});
       if(i.commandName==='banner'){
@@ -567,7 +567,7 @@ client.on('interactionCreate',async i=>{
         if(!banner)return i.reply({content:'That user does not have a Discord banner set.',ephemeral:true});
         return i.reply({embeds:[new EmbedBuilder().setColor(UI.panel).setTitle(fetched.username+' · Banner').setImage(banner)]});
       }
-      if(i.commandName==='userinfo'){
+      if(i.commandName==='user'){
         const member=await i.guild.members.fetch(targetUser.id).catch(()=>null);
         const roles=member?[...member.roles.cache.values()].filter(r=>r.id!==i.guild.id).sort((x,y)=>y.position-x.position):[];
         const perms=member?member.permissions.toArray().map(p=>p.replace(/([A-Z])/g,' $1').trim()).slice(0,18):[];
@@ -579,7 +579,7 @@ client.on('interactionCreate',async i=>{
           {name:'KEY PERMISSIONS',value:perms.length?perms.join(', ').slice(0,1000):'None'}).setFooter({text:'Roles shown are limited to the first 15.'});
         return i.reply({embeds:[embed],allowedMentions:{parse:[]}});
       }
-      if(i.commandName==='serverinfo'){
+      if(i.commandName==='server'){
         const g=i.guild,channels=g.channels.cache,roles=g.roles.cache;
         const textCount=channels.filter(c=>c.type===ChannelType.GuildText||c.type===ChannelType.GuildAnnouncement).size;
         const voiceCount=channels.filter(c=>c.type===ChannelType.GuildVoice||c.type===ChannelType.GuildStageVoice).size;
@@ -597,8 +597,8 @@ client.on('interactionCreate',async i=>{
         {name:'PERMISSIONS',value:rolePerms.length?rolePerms.slice(0,25).join(', ').slice(0,1000):'No special permissions'});
       return i.reply({embeds:[embed]});
     }
-    if(i.commandName==='purge'){
-      if(!i.memberPermissions.has(PermissionsBitField.Flags.ManageMessages))return i.reply({content:'You need Manage Messages to use purge.',ephemeral:true});
+    if(i.commandName==='clear'){
+      if(!i.memberPermissions.has(PermissionsBitField.Flags.ManageMessages))return i.reply({content:'You need Manage Messages to use clear.',ephemeral:true});
       if(!i.channel?.bulkDelete)return i.reply({content:'This channel does not support bulk deletion.',ephemeral:true});
       const amount=i.options.getInteger('amount',true),user=i.options.getUser('user'),contains=(i.options.getString('contains')||'').toLowerCase(),botsOnly=i.options.getBoolean('bots_only')||false;
       const fetched=await i.channel.messages.fetch({limit:amount});
@@ -609,18 +609,18 @@ client.on('interactionCreate',async i=>{
     }
     if(i.commandName==='confess'){
       const sub=i.options.getSubcommand();
-      if(sub==='channel'){
+      if(sub==='set'){
         if(!canManageServer(i.member))return i.reply({content:'You need Manage Server to set the confession channel.',ephemeral:true});
         const channel=i.options.getChannel('channel',true);
         cfg.confessionChannelId=channel.id;saveData();
         return i.reply({content:'Confessions will now be posted in '+channel+'.',ephemeral:true});
       }
-      if(sub==='add-word'||sub==='remove-word'){
+      if(sub==='block'||sub==='unblock'){
         if(!canManageServer(i.member))return i.reply({content:'You need Manage Server to manage filtered words.',ephemeral:true});
         const word=i.options.getString('word',true).normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
         if(!word)return i.reply({content:'Enter a valid word or phrase.',ephemeral:true});
         const words=cfg.confessionFilteredWords;
-        if(sub==='add-word'){
+        if(sub==='block'){
           if(words.includes(word))return i.reply({content:'That word or phrase is already filtered.',ephemeral:true});
           words.push(word);saveData();
           return i.reply({content:'Added **'+word+'** to the confession filter.',ephemeral:true});
@@ -671,7 +671,7 @@ client.on('interactionCreate',async i=>{
     interactionLog(i,i.commandName).catch(()=>{});
 
 
-    if(i.commandName==='addskulls'){
+    if(i.commandName==='giveskulls'){
       if(!commandGuard.canControl(i.member))return i.reply({content:"❌ Only the server's top 2 roles can use this command.",ephemeral:true});
       const target=i.options.getUser('user',true),amount=i.options.getInteger('amount',true);
       if(target.bot)return i.reply({content:'❌ Bot accounts cannot have skulls.',ephemeral:true});
@@ -680,7 +680,7 @@ client.on('interactionCreate',async i=>{
       return i.reply({embeds:[embed],allowedMentions:{users:[target.id]}});
     }
 
-    if(i.commandName==='removeskulls'){
+    if(i.commandName==='takeskulls'){
       if(!commandGuard.canControl(i.member))return i.reply({content:"❌ Only the server's top 2 roles can use this command.",ephemeral:true});
       const target=i.options.getUser('user',true),amount=i.options.getInteger('amount',true);
       if(target.bot)return i.reply({content:'❌ Bot accounts cannot have skulls.',ephemeral:true});
@@ -691,8 +691,8 @@ client.on('interactionCreate',async i=>{
 
 
 
-    if(i.commandName==='blacklist'){
-      if(!commandGuard.canControl(i.member))return i.reply({content:"❌ Only the server's top 2 roles can use the command blacklist.",ephemeral:true});
+    if(i.commandName==='cmdblock'){
+      if(!commandGuard.canControl(i.member))return i.reply({content:"❌ Only the server's top 2 roles can use the command cmdblock.",ephemeral:true});
       const action=i.options.getSubcommand();
       const target=i.options.getUser('user',true);
       if(target.bot)return i.reply({content:'❌ Bot accounts cannot be command blacklisted.',ephemeral:true});
@@ -712,7 +712,7 @@ client.on('interactionCreate',async i=>{
     if(moderationCommands.includes(i.commandName)&&!canBan(i.member))
       return i.reply({embeds:[serverEmbed(i.guild,'🔒 Permission denied','You need **Ban Members** to use moderation commands.',0xed4245)],ephemeral:true});
 
-    if(['strikesetup','removestrike','paststrikes'].includes(i.commandName)&&!canManageServer(i.member))return i.reply({content:'❌ You need **Manage Server** to use this command.',ephemeral:true});
+    if(['ssetup','unstrike','oldstrikes'].includes(i.commandName)&&!canManageServer(i.member))return i.reply({content:'❌ You need **Manage Server** to use this command.',ephemeral:true});
 
     if(i.commandName==='strike'&&!canManageServer(i.member))
       return i.reply({embeds:[serverEmbed(i.guild,'🔒 Permission denied','You need **Manage Server** to use this command.',0xed4245)],ephemeral:true});
@@ -721,14 +721,14 @@ client.on('interactionCreate',async i=>{
       return i.reply({embeds:[serverEmbed(i.guild,'📖 Commands',helpText())]});
 
 
-    if(['nsfw','gore','antiinvite','antispam'].includes(i.commandName)){
+    if(['nsfw','gore','invites','spam'].includes(i.commandName)){
       const state=i.options.getString('state');
-      const key=i.commandName==='nsfw'?'nsfwFilter':i.commandName==='gore'?'goreFilter':i.commandName==='antiinvite'?'antiInvite':'antiSpam';
+      const key=i.commandName==='nsfw'?'nsfwFilter':i.commandName==='gore'?'goreFilter':i.commandName==='invites'?'antiInvite':'antiSpam';
       cfg[key]=state==='on';saveData();
       return i.reply({embeds:[serverEmbed(i.guild,'🛡️ Filter updated','**'+i.commandName.toUpperCase()+'** is now **'+state+'**.',0x57f287)]});
     }
 
-    if(i.commandName==='setlogs'){
+    if(i.commandName==='logs'){
       const ch=i.options.getChannel('channel');
       if(!ch?.isTextBased())return i.reply({embeds:[serverEmbed(i.guild,'📋 Audit logs','Choose a text channel.',0xed4245)],ephemeral:true});
       try{
@@ -745,10 +745,10 @@ client.on('interactionCreate',async i=>{
     const user=i.options.getUser('user');
     const target=user?await i.guild.members.fetch(user.id).catch(()=>null):null;
 
-    if(['warn','warnings','clearwarnings','timeout','kick','ban'].includes(i.commandName)&&!target)
+    if(['warn','warns','clearwarns','timeout','kick','ban'].includes(i.commandName)&&!target)
       return i.reply({embeds:[serverEmbed(i.guild,'❌ Missing member','That user is not currently in this server.',0xed4245)],ephemeral:true});
 
-    if(i.commandName==='strikesetup'){
+    if(i.commandName==='ssetup'){
       if(!i.channel?.isTextBased()||!i.channel.threads)return i.reply({content:'❌ Use this command in a normal text channel.',ephemeral:true});
       cfg.strikeChannelId=i.channel.id;
       let board=null;
@@ -765,7 +765,7 @@ client.on('interactionCreate',async i=>{
       return i.reply({content:'✅ Staff strike system set up. The strikeboard has been created/updated above.',ephemeral:true});
     }
 
-    if(i.commandName==='removestrike'){
+    if(i.commandName==='unstrike'){
       const target=i.options.getUser('user',true),number=i.options.getInteger('number',true);
       const state=cleanActiveStrikes(i.guild.id,target.id);
       const removed=state.active[number-1];
@@ -777,7 +777,7 @@ client.on('interactionCreate',async i=>{
       return i.reply({content:'✅ Removed strike **#'+number+'** from '+target+'.',ephemeral:true});
     }
 
-    if(i.commandName==='paststrikes'){
+    if(i.commandName==='oldstrikes'){
       const target=i.options.getUser('user',true);
       const state=cleanActiveStrikes(i.guild.id,target.id);
       const history=state.record.history.slice().sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
@@ -807,23 +807,23 @@ client.on('interactionCreate',async i=>{
 
     if(i.commandName==='warn'){
       const reason=i.options.getString('reason')||'No reason provided';
-      cfg.warnings[target.id]??=[];
-      cfg.warnings[target.id].push({reason,moderator:i.user.id,at:new Date().toISOString()});
+      cfg.warns[target.id]??=[];
+      cfg.warns[target.id].push({reason,moderator:i.user.id,at:new Date().toISOString()});
       recordModerationCase(i.guild.id,i.user.id,target.id,'Warning',reason,i.channel.id);
       saveData();
       return i.reply({embeds:[warningEmbed(target,reason,i.user)]});
     }
 
-    if(i.commandName==='warnings'){
-      const w=cfg.warnings[target.id]||[];
+    if(i.commandName==='warns'){
+      const w=cfg.warns[target.id]||[];
       return i.reply(w.length
         ? '**Warnings for '+target+':**\n'+w.map((x,n)=>(n+1)+'. '+x.reason).join('\n')
-        : '✅ '+target+' has no warnings.');
+        : '✅ '+target+' has no warns.');
     }
 
-    if(i.commandName==='clearwarnings'){
-      delete cfg.warnings[target.id];saveData();
-      return i.reply({embeds:[memberEmbed(target,'🧹 Warnings cleared','Cleared warnings for '+target+'.',0x57f287)]});
+    if(i.commandName==='clearwarns'){
+      delete cfg.warns[target.id];saveData();
+      return i.reply({embeds:[memberEmbed(target,'🧹 Warnings cleared','Cleared warns for '+target+'.',0x57f287)]});
     }
 
     if(i.commandName==='timeout'){
