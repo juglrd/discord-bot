@@ -3,6 +3,7 @@ import { configureAuditWebhook, sendAuditLog, installAdvancedAuditLogs } from '.
 import fs from 'node:fs';
 import { Client, GatewayIntentBits, Partials, PermissionsBitField, SlashCommandBuilder, EmbedBuilder, AttachmentBuilder, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, userMention, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ThumbnailBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags } from 'discord.js';
 import sharp from 'sharp';
+import opentype from 'opentype.js';
 
 const STARTUP_LOG = './startup.log';
 function startupLog(...parts){
@@ -119,7 +120,7 @@ function skullsPageEmbed(guild,targetUser,page,booster){
     embed.setTitle('Skull stats').setDescription('**'+targetUser.username+'**')
       .addFields(
         {name:'SKULLS',value:'💀 **'+fmt(count)+'**',inline:true},
-        {name:'BEST MESSAGE',value:'💀 **'+fmt(best)+'**',inline:true},
+        {name:'HIGHEST SKULL COUNT',value:'💀 **'+fmt(best)+'**',inline:true},
         {name:'SERVER RANK',value:serverRank,inline:true},
         {name:'BOOSTER',value:booster?'✅ **2× active**':'— **Inactive**',inline:true}
       );
@@ -132,42 +133,54 @@ function skullsPageRow(ownerId,targetId,page){
 }
 
 
-const BITMAP_GLYPHS = {
-  A:["01110","10001","10001","11111","10001","10001","10001"],B:["11110","10001","10001","11110","10001","10001","11110"],
-  C:["01111","10000","10000","10000","10000","10000","01111"],D:["11110","10001","10001","10001","10001","10001","11110"],
-  E:["11111","10000","10000","11110","10000","10000","11111"],F:["11111","10000","10000","11110","10000","10000","10000"],
-  G:["01111","10000","10000","10111","10001","10001","01111"],H:["10001","10001","10001","11111","10001","10001","10001"],
-  I:["11111","00100","00100","00100","00100","00100","11111"],J:["00111","00010","00010","00010","10010","10010","01100"],
-  K:["10001","10010","10100","11000","10100","10010","10001"],L:["10000","10000","10000","10000","10000","10000","11111"],
-  M:["10001","11011","10101","10101","10001","10001","10001"],N:["10001","11001","10101","10011","10001","10001","10001"],
-  O:["01110","10001","10001","10001","10001","10001","01110"],P:["11110","10001","10001","11110","10000","10000","10000"],
-  Q:["01110","10001","10001","10001","10101","10010","01101"],R:["11110","10001","10001","11110","10100","10010","10001"],
-  S:["01111","10000","10000","01110","00001","00001","11110"],T:["11111","00100","00100","00100","00100","00100","00100"],
-  U:["10001","10001","10001","10001","10001","10001","01110"],V:["10001","10001","10001","10001","10001","01010","00100"],
-  W:["10001","10001","10001","10101","10101","10101","01010"],X:["10001","10001","01010","00100","01010","10001","10001"],
-  Y:["10001","10001","01010","00100","00100","00100","00100"],Z:["11111","00001","00010","00100","01000","10000","11111"],
-  0:["01110","10001","10011","10101","11001","10001","01110"],1:["00100","01100","00100","00100","00100","00100","01110"],
-  2:["01110","10001","00001","00010","00100","01000","11111"],3:["11110","00001","00001","01110","00001","00001","11110"],
-  4:["00010","00110","01010","10010","11111","00010","00010"],5:["11111","10000","10000","11110","00001","00001","11110"],
-  6:["01110","10000","10000","11110","10001","10001","01110"],7:["11111","00001","00010","00100","01000","01000","01000"],
-  8:["01110","10001","10001","01110","10001","10001","01110"],9:["01110","10001","10001","01111","00001","00001","01110"],
-  " ":["00000","00000","00000","00000","00000","00000","00000"],"#":["01010","11111","01010","01010","11111","01010","00000"],
-  "/":["00001","00010","00010","00100","01000","01000","10000"],"%":["11001","11010","00100","01000","10110","00110","00000"],
-  ".":["00000","00000","00000","00000","00000","00110","00110"],"-":["00000","00000","00000","11111","00000","00000","00000"],
-  ":":["00000","00110","00110","00000","00110","00110","00000"],"?":["01110","10001","00001","00010","00100","00000","00100"]
-};
-function bitmapText(value,x,y,fontSize,fill,anchor='start',letterSpacing=0){
-  const text=String(value??'').normalize('NFKD').replace(/[^\x20-\x7E]/g,'?').toUpperCase();
-  const scale=Math.max(1,fontSize/7),advance=6*scale+letterSpacing,totalWidth=Math.max(0,text.length*advance-letterSpacing);
-  let start=x;if(anchor==='middle')start-=totalWidth/2;else if(anchor==='end')start-=totalWidth;
-  let shapes='';
-  for(let i=0;i<text.length;i++){
-    const glyph=BITMAP_GLYPHS[text[i]]||BITMAP_GLYPHS['?'];
-    for(let row=0;row<7;row++)for(let col=0;col<5;col++)if(glyph[row][col]==='1')
-      shapes+='<rect x="'+(start+i*advance+col*scale).toFixed(2)+'" y="'+(y-7*scale+row*scale).toFixed(2)+'" width="'+(scale*0.94).toFixed(2)+'" height="'+(scale*0.94).toFixed(2)+'" rx="'+(scale*0.16).toFixed(2)+'"/>';
-  }
-  return '<g fill="'+fill+'">'+shapes+'</g>';
+
+const skullCardFontCache = new Map();
+function loadSkullCardFont(weight='regular'){
+  if(skullCardFontCache.has(weight))return skullCardFontCache.get(weight);
+  const file=weight==='bold'?'Roboto-Bold.woff':weight==='medium'?'Roboto-Medium.woff':'Roboto-Regular.woff';
+  const fontBytes=fs.readFileSync(new URL('./node_modules/roboto-fontface/fonts/roboto/'+file,import.meta.url));
+  const fontBuffer=fontBytes.buffer.slice(fontBytes.byteOffset,fontBytes.byteOffset+fontBytes.byteLength);
+  const font=opentype.parse(fontBuffer);
+  skullCardFontCache.set(weight,font);
+  return font;
 }
+function vectorText(value,x,y,fontSize,fill,anchor='start',letterSpacing=0,weight='regular',maxWidth=Infinity){
+  const font=loadSkullCardFont(weight);
+  const raw=String(value??'').normalize('NFC').replace(/[\\r\\n\\t]+/g,' ').replace(/\\s+/g,' ').trim();
+  const glyphs=Array.from(raw).map(char=>font.charToGlyph(char)).filter(glyph=>glyph&&glyph.index!==0);
+  if(!glyphs.length)return '';
+  let size=fontSize;
+  const measure=fontSize=>{
+    const scale=fontSize/font.unitsPerEm;
+    let width=0;
+    for(let i=0;i<glyphs.length;i++){
+      if(i>0)width+=font.getKerningValue(glyphs[i-1],glyphs[i])*scale;
+      width+=glyphs[i].advanceWidth*scale;
+      if(i<glyphs.length-1)width+=letterSpacing;
+    }
+    return width;
+  };
+  let textWidth=measure(size);
+  if(Number.isFinite(maxWidth)&&textWidth>maxWidth){
+    size*=maxWidth/textWidth;
+    textWidth=measure(size);
+  }
+  let startX=x;
+  if(anchor==='middle')startX-=textWidth/2;
+  else if(anchor==='end')startX-=textWidth;
+  const scale=size/font.unitsPerEm;
+  let cursor=startX,previous=null,paths='';
+  for(let i=0;i<glyphs.length;i++){
+    const glyph=glyphs[i];
+    if(previous)cursor+=font.getKerningValue(previous,glyph)*scale;
+    paths+=glyph.getPath(cursor,y,size).toPathData(2);
+    cursor+=glyph.advanceWidth*scale;
+    if(i<glyphs.length-1)cursor+=letterSpacing;
+    previous=glyph;
+  }
+  return paths?'<path d="'+paths+'" fill="'+fill+'"/>':'';
+}
+
 
 function svgEscape(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[ch]));}
 async function renderSkullCard({user,skulls,xp,level,rank,progress,nextLevelXp,bestMessage,serverRank,booster}){
@@ -192,25 +205,25 @@ async function renderSkullCard({user,skulls,xp,level,rank,progress,nextLevelXp,b
   <rect x="2" y="2" width="1196" height="516" rx="26" fill="none" stroke="#30343A" stroke-width="2"/>
   <circle cx="166" cy="205" r="101" fill="#23262B" stroke="#92979F" stroke-opacity=".55" stroke-width="3"/>
   <image href="data:image/png;base64,${avatarData}" x="78" y="117" width="176" height="176" clip-path="url(#avatarClip)" preserveAspectRatio="xMidYMid slice"/>
-  ${bitmapText(safeName,166,344,30,'#F5F5F5','middle')}
-  ${bitmapText('CHUG PROFILE',166,378,14,'#92979F','middle',3)}
+  ${vectorText(safeName,166,344,24,'#F5F5F5','middle',0,'medium',260)}
+  ${vectorText('CHUG PROFILE',166,378,12,'#92979F','middle',1.5,'medium')}
   <path d="M320 54V466" stroke="#30343A" stroke-width="2"/>
-  ${bitmapText('CURRENT RANK',372,91,16,'#92979F','start',3)}
-  ${bitmapText(rank,372,148,43,'#F5F5F5')}
-  ${bitmapText('LEVEL '+level+'/90',1128,143,26,'#F5F5F5','end')}
-  ${bitmapText(fmt(xp)+' XP',372,205,20,'#F5F5F5')}
-  ${bitmapText(Math.round(pct)+'% COMPLETE',1128,205,15,'#92979F','end')}
+  ${vectorText('CURRENT RANK',372,91,13,'#92979F','start',1.5,'medium')}
+  ${vectorText(rank,372,148,36,'#F5F5F5','start',0,'bold',455)}
+  ${vectorText('LEVEL '+level+'/90',1128,143,22,'#F5F5F5','end',0,'medium')}
+  ${vectorText(fmt(xp)+' XP',372,205,18,'#F5F5F5','start',0,'medium')}
+  ${vectorText(Math.round(pct)+'% COMPLETE',1128,205,13,'#92979F','end',0,'medium')}
   <rect x="372" y="226" width="756" height="16" rx="8" fill="#30343A"/>
   <rect x="372" y="226" width="${barWidth}" height="16" rx="8" fill="url(#accent)"/>
-  ${bitmapText(nextText,372,276,14,'#92979F','start',1.5)}
+  ${vectorText(nextText,372,276,13,'#92979F','start',0,'regular',650)}
   <path d="M372 310H1128" stroke="#30343A" stroke-width="2"/>
-  ${bitmapText('SKULLS',372,354,14,'#92979F','start',2)}
-  ${bitmapText(fmt(skulls),372,405,36,'#F5F5F5')}
-  ${bitmapText('BEST MESSAGE',630,354,14,'#92979F','start',2)}
-  ${bitmapText(fmt(bestMessage),630,405,36,'#F5F5F5')}
-  ${bitmapText('SERVER RANK',900,354,14,'#92979F','start',2)}
-  ${bitmapText(serverRank,900,405,36,'#F5F5F5')}
-  ${bitmapText(booster?'SERVER BOOSTER  /  2X SKULLS':'CHUG INTELLIGENCE',1128,468,13,'#92979F','end',1.5)}
+  ${vectorText('SKULLS',372,354,12,'#92979F','start',1.2,'medium')}
+  ${vectorText(fmt(skulls),372,405,30,'#F5F5F5','start',0,'bold',220)}
+  ${vectorText('HIGHEST SKULL COUNT',630,354,12,'#92979F','start',0.8,'medium',235)}
+  ${vectorText(fmt(bestMessage),630,405,30,'#F5F5F5','start',0,'bold',220)}
+  ${vectorText('SERVER RANK',900,354,12,'#92979F','start',1.2,'medium')}
+  ${vectorText(serverRank,900,405,28,'#F5F5F5','start',0,'bold',220)}
+  ${vectorText(booster?'SERVER BOOSTER  /  2X SKULLS':'CHUG INTELLIGENCE',1128,468,11,'#92979F','end',0.8,'medium',740)}
   </svg>`;
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
@@ -301,8 +314,46 @@ client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
   try{const {installModeration}=await import('./moderation-preload.js');installModeration(client);}catch(e){console.error('[startup] moderation module failed:',e?.stack||e);}
   try{const {installLinkSecurity}=await import('./link-security-preload.js');installLinkSecurity(client);}catch(e){console.error('[startup] link security module failed:',e?.stack||e);} await cleanupExpiredStrikes(); setInterval(()=>cleanupExpiredStrikes().catch(e=>console.error('Strike cleanup failed:',e?.message||e)),60000);try{await client.application.commands.set([]);console.log('Global slash commands cleared');for(const guild of client.guilds.cache.values()){try{const registered=await guild.commands.set(slashCommands);console.log(`Guild slash commands registered in ${guild.id}: ${registered.size}`);}catch(e){console.error(`Guild slash command registration failed in ${guild.id}:`,e?.message||e);}}}catch(e){console.error('Slash command registration failed:',e?.stack||e?.message||e);}});
 
-client.on('messageReactionAdd',async(reaction,user)=>{if(user.bot||!isSkullReaction(reaction))return;try{if(reaction.partial)await reaction.fetch();const message=reaction.message;if(!message?.guild||!message.author||message.author.bot||user.id===message.author.id)return;const cfg=getConfig(message.guild.id);cfg.skullReactionAwards??={};cfg.skullReactionAwards[message.id]??={};if(cfg.skullReactionAwards[message.id][user.id])return;const authorMember=await message.guild.members.fetch(message.author.id).catch(()=>null);const multiplier=authorMember?.premiumSinceTimestamp?2:1;cfg.skullReactionAwards[message.id][user.id]=multiplier;const messageTotal=Object.values(cfg.skullReactionAwards[message.id]).reduce((sum,value)=>sum+(Number(value)||1),0);cfg.skullBestMessage??={};cfg.skullBestMessage[message.author.id]=Math.max(Number(cfg.skullBestMessage[message.author.id]||0),messageTotal);changeSkulls(message.guild.id,message.author.id,multiplier);}catch(e){console.error('Skull reaction add failed:',e?.message||e);}});
-client.on('messageReactionRemove',async(reaction,user)=>{if(user.bot||!isSkullReaction(reaction))return;try{if(reaction.partial)await reaction.fetch();const message=reaction.message;if(!message?.guild||!message.author||message.author.bot||user.id===message.author.id)return;const cfg=getConfig(message.guild.id);const awards=cfg.skullReactionAwards?.[message.id];const multiplier=awards?.[user.id]||1;if(awards){delete awards[user.id];if(!Object.keys(awards).length)delete cfg.skullReactionAwards[message.id];}changeSkulls(message.guild.id,message.author.id,-multiplier);}catch(e){console.error('Skull reaction remove failed:',e?.message||e);}});
+
+client.on('messageReactionAdd',async(reaction,user)=>{
+  if(user.bot||!isSkullReaction(reaction))return;
+  try{
+    if(reaction.partial)await reaction.fetch();
+    const message=reaction.message;
+    if(!message?.guild||!message.author||message.author.bot)return;
+    // Self-reactions never award skulls. A reaction from another member still awards
+    // the message author, even when the author has also reacted to their own message.
+    if(user.id===message.author.id)return;
+    const cfg=getConfig(message.guild.id);
+    cfg.skullReactionAwards??={};
+    cfg.skullReactionAwards[message.id]??={};
+    if(Object.prototype.hasOwnProperty.call(cfg.skullReactionAwards[message.id],user.id))return;
+    const authorMember=await message.guild.members.fetch(message.author.id).catch(()=>null);
+    const multiplier=authorMember?.premiumSinceTimestamp?2:1;
+    cfg.skullReactionAwards[message.id][user.id]=multiplier;
+    const messageTotal=Object.values(cfg.skullReactionAwards[message.id]).reduce((sum,value)=>sum+(Number(value)||1),0);
+    cfg.skullBestMessage??={};
+    cfg.skullBestMessage[message.author.id]=Math.max(Number(cfg.skullBestMessage[message.author.id]||0),messageTotal);
+    changeSkulls(message.guild.id,message.author.id,multiplier);
+  }catch(e){console.error('Skull reaction add failed:',e?.message||e);}
+});
+client.on('messageReactionRemove',async(reaction,user)=>{
+  if(user.bot||!isSkullReaction(reaction))return;
+  try{
+    if(reaction.partial)await reaction.fetch();
+    const message=reaction.message;
+    if(!message?.guild||!message.author||message.author.bot||user.id===message.author.id)return;
+    const cfg=getConfig(message.guild.id);
+    const awards=cfg.skullReactionAwards?.[message.id];
+    // Only reverse a skull that this bot actually recorded for this member.
+    if(!awards||!Object.prototype.hasOwnProperty.call(awards,user.id))return;
+    const multiplier=Number(awards[user.id])||1;
+    delete awards[user.id];
+    if(!Object.keys(awards).length)delete cfg.skullReactionAwards[message.id];
+    changeSkulls(message.guild.id,message.author.id,-multiplier);
+  }catch(e){console.error('Skull reaction remove failed:',e?.message||e);}
+});
+
 client.on('interactionCreate',async i=>{
   console.log('[interaction] received:',i.id,i.type,i.isChatInputCommand()?i.commandName:'non-command');
   if(!i.inGuild())return;
