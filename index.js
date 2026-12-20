@@ -274,8 +274,7 @@ function skullboardEmbed(guild,viewerId){
     ;
 }
 async function interactionLog(interaction,name,result='used'){
-  const text=['**User:** '+interaction.user+' ('+interaction.user.id+')','**Channel:** <#'+interaction.channelId+'>','**Command:** /'+name,'**Result:** '+result].join('
-');
+  const text=['**User:** '+interaction.user+' ('+interaction.user.id+')','**Channel:** <#'+interaction.channelId+'>','**Command:** /'+name,'**Result:** '+result].join('\n');
   await sendAuditLog(interaction.guild,commandEmbed('📋 Command used',text,0x5865f2));
 }
 function parseDuration(input){ const m=String(input||'').match(/^(\d+)(s|m|h|d)$/i); return m ? Number(m[1])*({s:1000,m:60000,h:3600000,d:86400000}[m[2].toLowerCase()]) : null; }
