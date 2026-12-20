@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import fs from 'node:fs';
 import { Client, EmbedBuilder, PermissionsBitField } from 'discord.js';
+import { sendAuditLog } from './audit-logs.js';
 
 const DATA_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH
   ? (process.env.RAILWAY_VOLUME_MOUNT_PATH.endsWith('/') ? process.env.RAILWAY_VOLUME_MOUNT_PATH.slice(0,-1) : process.env.RAILWAY_VOLUME_MOUNT_PATH) + '/settings.json'
@@ -104,9 +105,7 @@ async function reputation(urls){
   return verdicts;
 }
 async function audit(guild,title,body){
-  const c=cfg(guild.id);const channelId=c.auditChannelId;if(!channelId)return;
-  const ch=guild.channels.cache.get(channelId);if(!ch?.isTextBased())return;
-  await ch.send({embeds:[new EmbedBuilder().setTitle(title).setDescription(body.slice(0,3900)).setColor(0xed4245).setTimestamp()]}).catch(()=>{});
+  await sendAuditLog(guild,new EmbedBuilder().setTitle(title).setDescription(body.slice(0,3900)).setColor(0xed4245).setTimestamp());
 }
 function discordInvitesFromText(text=''){
   const matches=text.match(/(?:https?:\/\/)?(?:www\.)?(?:discord\.gg|discord(?:app)?\.com\/invite)\/[A-Za-z0-9-]+(?:\?[^\s<>]*)?/gi)||[];
