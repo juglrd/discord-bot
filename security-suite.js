@@ -1,0 +1,119 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { Client, SlashCommandBuilder, EmbedBuilder, PermissionsBitField, AuditLogEvent, ChannelType } from 'discord.js';
+import { sendAuditLog } from './audit-logs.js';
+import { recordDashboardEvent } from './dashboard-events.js';
+
+const ROOT = process.env.RAILWAY_VOLUME_MOUNT_PATH || '.';
+const FILE = path.join(ROOT, 'chug-security-suite.json');
+const P = PermissionsBitField.Flags;
+const WATCH = [['Administrator',P.Administrator],['Manage Guild',P.ManageGuild],['Manage Roles',P.ManageRoles],['Manage Channels',P.ManageChannels],['Ban Members',P.BanMembers],['Kick Members',P.KickMembers],['Manage Webhooks',P.ManageWebhooks],['Manage Messages',P.ManageMessages],['Mention Everyone',P.MentionEveryone]];
+const defaults = () => ({ panic:null, backups:[], watchlist:[], cases:[], approvals:[], incidents:[], recentJoins:[], lastWeeklyReport:0 });
+let db = {};
+try { db = JSON.parse(fs.readFileSync(FILE,'utf8')); } catch {}
+const save = () => { try { fs.mkdirSync(path.dirname(FILE),{recursive:true}); fs.writeFileSync(FILE,JSON.stringify(db,null,2)); } catch(e) { console.error('[chug-security] save failed:',e.message); } };
+function cfg(gid){ db[gid] ||= defaults(); db[gid] = {...defaults(),...db[gid]}; return db[gid]; }
+function makeId(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+function clean(x,n=900){ return String(x||'').replace(/@/g,'@\u200b').slice(0,n); }
+function staff(m){ return Boolean(m?.permissions?.has(P.ManageGuild)||m?.permissions?.has(P.Administrator)); }
+function makeEmbed(title,desc,color=0x8b929c){ return new EmbedBuilder().setColor(color).setTitle(title).setDescription(desc).setTimestamp().setFooter({text:'CHUG • SECURITY'}); }
+function logEvent(gid,title,severity,desc,actorId,fields=[]){ recordDashboardEvent(gid,'security',title,severity,desc,{actorId:actorId||'',fields}); }
+function addCase(guild,targetId,actorId,action,reason,source='Chug'){
+ const s=cfg(guild.id), item={id:makeId(),targetId:String(targetId),actorId:String(actorId||''),action,reason:clean(reason,500),source,at:new Date().toISOString()};
+ s.cases.push(item); s.cases=s.cases.slice(-1000); save();
+ recordDashboardEvent(guild.id,'moderation','Case '+item.id+' · '+action,'warning',item.reason,{actorId:actorId||'',fields:[{name:'Case ID',value:item.id},{name:'Target ID',value:item.targetId},{name:'Source',value:source}]});
+ return item;
+}
+function scan(guild){
+ const findings=[];
+ for(const role of guild.roles.cache.values()){
+  if(role.id===guild.id||role.managed)continue;
+  const grants=WATCH.filter(x=>role.permissions.has(x[1])).map(x=>x[0]);
+  if(grants.length)findings.push({critical:role.permissions.has(P.Administrator),title:'Role: '+role.name,detail:grants.join(', ')});
+ }
+ for(const channel of guild.channels.cache.values()){
+  const ow=channel.permissionOverwrites?.cache?.get(guild.id); if(!ow)continue;
+  const grants=WATCH.filter(x=>ow.allow.has(x[1])).map(x=>x[0]);
+  if(grants.length)findings.push({critical:true,title:'@everyone: #'+channel.name,detail:'Grants '+grants.join(', ')});
+ }
+ return {findings,admins:guild.roles.cache.filter(r=>r.id!==guild.id&&!r.managed&&r.permissions.has(P.Administrator)).size,score:Math.max(0,100-findings.reduce((n,x)=>n+(x.critical?15:6),0))};
+}
+function snapshot(guild){
+ return {id:makeId(),at:new Date().toISOString(),guildId:guild.id,roles:[...guild.roles.cache.values()].filter(r=>r.id!==guild.id&&!r.managed).map(r=>({id:r.id,name:r.name,color:r.color,hoist:r.hoist,mentionable:r.mentionable,permissions:r.permissions.bitfield.toString(),position:r.position})),channels:[...guild.channels.cache.values()].map(c=>({id:c.id,name:c.name,type:c.type,parentId:c.parentId,position:c.position,topic:c.topic||null,nsfw:Boolean(c.nsfw),slowmode:c.rateLimitPerUser||0,overwrites:c.permissionOverwrites?.cache?.map(o=>({id:o.id,type:o.type,allow:o.allow.bitfield.toString(),deny:o.deny.bitfield.toString()}))||[]}))};
+}
+async function panic(guild,on,actor){
+ const s=cfg(guild.id);
+ if(on){
+  if(s.panic)return {ok:false,text:'Panic Mode is already active.'};
+  const saved=[];
+  for(const ch of guild.channels.cache.values()){
+   if(!ch.isTextBased?.()||!ch.permissionOverwrites)continue;
+   const ow=ch.permissionOverwrites.cache.get(guild.id);
+   saved.push({id:ch.id,send:ow?.allow.has(P.SendMessages)?true:ow?.deny.has(P.SendMessages)?false:null,reactions:ow?.allow.has(P.AddReactions)?true:ow?.deny.has(P.AddReactions)?false:null,threads:ow?.allow.has(P.SendMessagesInThreads)?true:ow?.deny.has(P.SendMessagesInThreads)?false:null});
+   await ch.permissionOverwrites.edit(guild.roles.everyone,{SendMessages:false,AddReactions:false,SendMessagesInThreads:false},{reason:'Chug Panic Mode enabled by '+actor}).catch(()=>{});
+  }
+  s.panic={at:new Date().toISOString(),actor,saved}; save();
+  logEvent(guild.id,'Panic Mode enabled','danger','Temporary lockdown enabled; original @everyone overwrites saved.',actor,[{name:'Channels processed',value:String(saved.length)}]);
+  return {ok:true,text:'Panic Mode enabled. Saved original permissions for '+saved.length+' channels.'};
+ }
+ if(!s.panic)return {ok:false,text:'Panic Mode is not active.'};
+ let restored=0;
+ for(const x of s.panic.saved||[]){const ch=await guild.channels.fetch(x.id).catch(()=>null);if(!ch?.permissionOverwrites)continue;await ch.permissionOverwrites.edit(guild.roles.everyone,{SendMessages:x.send,AddReactions:x.reactions,SendMessagesInThreads:x.threads},{reason:'Chug Panic Mode disabled by '+actor}).then(()=>restored++).catch(()=>{});}
+ s.panic=null;save();logEvent(guild.id,'Panic Mode disabled','success','Saved @everyone permissions restored where possible.',actor,[{name:'Channels restored',value:String(restored)}]);
+ return {ok:true,text:'Panic Mode disabled. Restored permissions in '+restored+' channels. Review any channels changed during lockdown.'};
+}
+function memberSignals(member,s){
+ const accountDays=Math.floor((Date.now()-member.user.createdTimestamp)/86400000), joinedDays=member.joinedTimestamp?Math.floor((Date.now()-member.joinedTimestamp)/86400000):0, cases=s.cases.filter(x=>x.targetId===member.id).length, signals=[];
+ if(accountDays<7)signals.push('Discord account is under 7 days old');else if(accountDays<30)signals.push('Discord account is under 30 days old');
+ if(joinedDays<1)signals.push('Joined this server within the last 24 hours');
+ if(cases)signals.push(cases+' recorded moderation case(s)');
+ return {accountDays,joinedDays,cases,signals};
+}
+function definition(){
+ const c=new SlashCommandBuilder().setName('chugsec').setDescription('Chug security centre').setDefaultMemberPermissions(P.ManageGuild);
+ c.addSubcommand(s=>s.setName('scan').setDescription('Scan risky server permissions'));
+ c.addSubcommand(s=>s.setName('panic').setDescription('Enable or disable emergency lockdown').addStringOption(o=>o.setName('state').setDescription('on or off').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})));
+ c.addSubcommand(s=>s.setName('backup').setDescription('Create a server configuration snapshot'));
+ c.addSubcommand(s=>s.setName('backups').setDescription('List recent server backups'));
+ c.addSubcommand(s=>s.setName('compare').setDescription('Compare the two latest backups'));
+ c.addSubcommand(s=>s.setName('watchlist').setDescription('Manage private staff watchlist').addStringOption(o=>o.setName('action').setDescription('add, remove or list').setRequired(true).addChoices({name:'add',value:'add'},{name:'remove',value:'remove'},{name:'list',value:'list'})).addUserOption(o=>o.setName('user').setDescription('Member')).addStringOption(o=>o.setName('reason').setDescription('Reason')));
+ c.addSubcommand(s=>s.setName('member').setDescription('View member context signals').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)));
+ c.addSubcommand(s=>s.setName('case').setDescription('Add a staff case note').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Note').setRequired(true)));
+ c.addSubcommand(s=>s.setName('cases').setDescription('View a member case history').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)));
+ c.addSubcommand(s=>s.setName('report').setDescription('Record a security incident').addStringOption(o=>o.setName('title').setDescription('Title').setMaxLength(100).setRequired(true)).addStringOption(o=>o.setName('details').setDescription('Details').setMaxLength(1000).setRequired(true)));
+ c.addSubcommand(s=>s.setName('propose-ban').setDescription('Request second-staff approval for a ban').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason').setMaxLength(500).setRequired(true)));
+ c.addSubcommand(s=>s.setName('approve').setDescription('Approve a pending ban request').addStringOption(o=>o.setName('id').setDescription('Request ID').setRequired(true)));
+ c.addSubcommand(s=>s.setName('staff-report').setDescription('View staff moderation activity'));
+ return c.toJSON();
+}
+async function handle(i){
+ if(!i.isChatInputCommand()||i.commandName!=='chugsec')return;
+ if(!staff(i.member))return i.reply({content:'You need Manage Server to use Chug Security.',ephemeral:true});
+ const s=cfg(i.guild.id),sub=i.options.getSubcommand();
+ if(sub==='scan'){
+  const x=scan(i.guild), lines=x.findings.slice(0,20).map(f=>(f.critical?'🔴 ':'🟠 ')+'**'+clean(f.title,80)+'** — '+clean(f.detail,250));
+  logEvent(i.guild.id,'Permission scan completed',x.findings.length?'warning':'success',x.findings.length+' finding(s).',i.user.id,[{name:'Security score',value:x.score+'/100'}]);
+  return i.reply({embeds:[makeEmbed('Permission Scanner · '+x.score+'/100',lines.join('\n')||'No high-risk permission grants detected.',x.findings.length?0xd6a85c:0x6fba8b).addFields({name:'Administrator roles',value:String(x.admins),inline:true},{name:'Findings',value:String(x.findings.length),inline:true})],ephemeral:true});
+ }
+ if(sub==='panic'){await i.deferReply({ephemeral:true});const r=await panic(i.guild,i.options.getString('state')==='on',i.user.id);return i.editReply((r.ok?'✅ ':'ℹ️ ')+r.text);}
+ if(sub==='backup'){const b=snapshot(i.guild);s.backups.push(b);s.backups=s.backups.slice(-10);save();logEvent(i.guild.id,'Server backup created','success','Saved '+b.roles.length+' roles and '+b.channels.length+' channels.',i.user.id,[{name:'Backup ID',value:b.id}]);return i.reply({content:'Backup created: '+b.id+'\nSaved '+b.roles.length+' roles and '+b.channels.length+' channels. Messages and attachments are not included.',ephemeral:true});}
+ if(sub==='backups'){const lines=s.backups.slice().reverse().map(b=>b.id+' · '+new Date(b.at).toLocaleString()+' · '+b.roles.length+' roles / '+b.channels.length+' channels);return i.reply({embeds:[makeEmbed('Recent server backups',lines.join('\n')||'No backups yet.')],ephemeral:true});}
+ if(sub==='compare'){const [a,b]=s.backups.slice(-2).reverse();if(!a||!b)return i.reply({content:'Create at least two backups first.',ephemeral:true});const names=x=>new Set(x.map(y=>y.name));const added=[...names(a.roles)].filter(n=>!names(b.roles).has(n)),removed=[...names(b.roles)].filter(n=>!names(a.roles).has(n)),ca=[...names(a.channels)].filter(n=>!names(b.channels).has(n)),cr=[...names(b.channels)].filter(n=>!names(a.channels).has(n));return i.reply({embeds:[makeEmbed('Backup comparison','**Roles added:** '+(added.join(', ')||'None')+'\n**Roles missing:** '+(removed.join(', ')||'None')+'\n**Channels added:** '+(ca.join(', ')||'None')+'\n**Channels missing:** '+(cr.join(', ')||'None'))],ephemeral:true});}
+ if(sub==='watchlist'){const action=i.options.getString('action'),u=i.options.getUser('user');if(action==='list')return i.reply({content:s.watchlist.map(x=>'<@'+x.userId+'> — '+clean(x.reason,160)).join('\n')||'Watchlist is empty.',ephemeral:true,allowedMentions:{parse:[]}});if(!u)return i.reply({content:'Choose a member.',ephemeral:true});if(action==='add'){s.watchlist=s.watchlist.filter(x=>x.userId!==u.id);s.watchlist.push({userId:u.id,reason:clean(i.options.getString('reason')||'No reason supplied',300),by:i.user.id,at:new Date().toISOString()});save();logEvent(i.guild.id,'Member added to watchlist','warning','A staff monitoring note was added.',i.user.id,[{name:'Member ID',value:u.id}]);return i.reply({content:'Added '+u.username+' to the private staff watchlist.',ephemeral:true});}s.watchlist=s.watchlist.filter(x=>x.userId!==u.id);save();return i.reply({content:'Removed '+u.username+' from the watchlist.',ephemeral:true});}
+ if(sub==='member'){const u=i.options.getUser('user',true),m=await i.guild.members.fetch(u.id).catch(()=>null);if(!m)return i.reply({content:'Member is not in this server.',ephemeral:true});const x=memberSignals(m,s);return i.reply({embeds:[makeEmbed('Member context · '+u.username,'**Account age:** '+x.accountDays+' days\n**Server tenure:** '+x.joinedDays+' days\n**Recorded cases:** '+x.cases+'\n\n**Signals for staff review**\n'+(x.signals.join('\n')||'No basic risk signals detected.')+'\n\nSignals are context, not proof of misconduct or a verdict about trustworthiness.')],ephemeral:true});}
+ if(sub==='case'){const u=i.options.getUser('user',true),c=addCase(i.guild,u.id,i.user.id,'Staff note',i.options.getString('reason',true));return i.reply({content:'Case '+c.id+' recorded for '+u.username+'.',ephemeral:true});}
+ if(sub==='cases'){const u=i.options.getUser('user',true),items=s.cases.filter(x=>x.targetId===u.id).slice(-10).reverse();return i.reply({embeds:[makeEmbed('Case history · '+u.username,items.map(x=>x.id+' · **'+x.action+'** · '+clean(x.reason,180)+' · <t:'+Math.floor(new Date(x.at).getTime()/1000)+':R>').join('\n')||'No cases recorded.')],ephemeral:true});}
+ if(sub==='report'){const x={id:makeId(),title:clean(i.options.getString('title',true),100),details:clean(i.options.getString('details',true),1000),reporterId:i.user.id,at:new Date().toISOString(),status:'open'};s.incidents.push(x);s.incidents=s.incidents.slice(-200);save();logEvent(i.guild.id,'Security incident reported','warning',x.title+': '+x.details,i.user.id,[{name:'Incident ID',value:x.id}]);await sendAuditLog(i.guild,makeEmbed('Security incident · '+x.id,'**'+x.title+'**\n'+x.details,0xd6a85c)).catch(()=>{});return i.reply({content:'Incident '+x.id+' recorded in the security event feed.',ephemeral:true});}
+ if(sub==='propose-ban'){const u=i.options.getUser('user',true);if(u.bot||u.id===i.user.id)return i.reply({content:'That member cannot be proposed for a ban.',ephemeral:true});const r={id:makeId(),userId:u.id,reason:clean(i.options.getString('reason',true),500),proposerId:i.user.id,at:new Date().toISOString(),status:'pending'};s.approvals.push(r);s.approvals=s.approvals.slice(-100);save();await sendAuditLog(i.guild,makeEmbed('Ban approval requested · '+r.id,'**Member:** <@'+u.id+'>\n**Requested by:** <@'+i.user.id+'>\n**Reason:** '+r.reason+'\nA different staff member must approve this request.',0xd6a85c)).catch(()=>{});return i.reply({content:'Request '+r.id+' submitted. A different staff member must approve it.',ephemeral:true});}
+ if(sub==='approve'){const r=s.approvals.find(x=>x.id===i.options.getString('id',true)&&x.status==='pending');if(!r)return i.reply({content:'No pending request matches that ID.',ephemeral:true});if(r.proposerId===i.user.id)return i.reply({content:'A different staff member must approve this request.',ephemeral:true});await i.deferReply({ephemeral:true});const m=await i.guild.members.fetch(r.userId).catch(()=>null);if(!m){r.status='failed';save();return i.editReply('Member is no longer in this server.');}if(!i.guild.members.me?.permissions.has(P.BanMembers)||!m.bannable)return i.editReply('Chug cannot ban this member. Check its Ban Members permission and role position.');await m.ban({reason:'Approved by '+i.user.id+' · '+r.reason});r.status='approved';r.approvedBy=i.user.id;r.completedAt=new Date().toISOString();save();addCase(i.guild,r.userId,i.user.id,'Approved ban',r.reason,'Two-person approval');return i.editReply('Ban approved and applied to <@'+r.userId+'>.');}
+ if(sub==='staff-report'){const counts=new Map();for(const c of s.cases)counts.set(c.actorId||'unknown',(counts.get(c.actorId||'unknown')||0)+1);const lines=[...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,10).map(x=>'<@'+x[0]+'> — '+x[1]+' case(s)');return i.reply({embeds:[makeEmbed('Staff activity summary',lines.join('\n')||'No staff cases recorded.')],ephemeral:true,allowedMentions:{parse:[]}});}
+}
+function install(client){
+ if(client.__chugSecuritySuite)return;client.__chugSecuritySuite=true;
+ client.on('interactionCreate',async i=>{try{await handle(i);}catch(e){console.error('[chug-security] interaction failed:',e?.stack||e);if(i.isRepliable()&&!i.replied&&!i.deferred)await i.reply({content:'Chug Security encountered an error.',ephemeral:true}).catch(()=>{});}});
+ client.on('guildMemberAdd',async m=>{try{const s=cfg(m.guild.id),age=Math.floor((Date.now()-m.user.createdTimestamp)/86400000),recent=(s.recentJoins||[]).filter(t=>Date.now()-t<15000);recent.push(Date.now());s.recentJoins=recent.slice(-30);save();if(age<7||(age<30&&recent.length>=5)){const why=age<7?'Account created less than 7 days ago':'Several relatively new accounts joined together';logEvent(m.guild.id,'New-account risk signal','warning',why,m.id,[{name:'Account age (days)',value:String(age)},{name:'Joins in 15 seconds',value:String(recent.length)}]);await sendAuditLog(m.guild,makeEmbed('New-account risk signal','<@'+m.id+'> joined. '+why+'. Alert only; no automatic action was taken.',0xd6a85c)).catch(()=>{});}const w=s.watchlist.find(x=>x.userId===m.id);if(w)await sendAuditLog(m.guild,makeEmbed('Watchlisted member joined','<@'+m.id+'> joined. Staff note: '+clean(w.reason,400),0xd6a85c)).catch(()=>{});}catch(e){console.error('[chug-security] join check failed:',e?.message||e);}});
+ client.on('guildAuditLogEntryCreate',(entry,guild)=>{try{if(![AuditLogEvent.MemberBanAdd,AuditLogEvent.MemberKick].includes(entry.action)||!entry.targetId)return;addCase(guild,entry.targetId,entry.executorId,entry.action===AuditLogEvent.MemberBanAdd?'Ban':'Kick',entry.reason||'No reason supplied','Discord audit log');}catch(e){console.error('[chug-security] audit case capture failed:',e?.message||e);}});
+ client.once('ready',()=>{setTimeout(async()=>{for(const g of client.guilds.cache.values()){try{const existing=await g.commands.fetch();if(!existing.some(x=>x.name==='chugsec'))await g.commands.create(definition());}catch(e){console.error('[chug-security] command registration failed:',e?.message||e);}}},8000);setInterval(async()=>{for(const g of client.guilds.cache.values()){const s=cfg(g.id);if(Date.now()-Number(s.lastWeeklyReport||0)<7*86400000)continue;const x=scan(g),cases=s.cases.filter(c=>Date.now()-new Date(c.at).getTime()<7*86400000),inc=s.incidents.filter(c=>Date.now()-new Date(c.at).getTime()<7*86400000);await sendAuditLog(g,makeEmbed('Weekly Chug security report','**Security score:** '+x.score+'/100\n**Permission findings:** '+x.findings.length+'\n**Cases this week:** '+cases.length+'\n**Incidents this week:** '+inc.length+'\n**Watchlisted members:** '+s.watchlist.length)).catch(()=>{});logEvent(g.id,'Weekly security report generated','info','Score '+x.score+'/100; '+cases.length+' cases; '+inc.length+' incidents.',client.user?.id);s.lastWeeklyReport=Date.now();save();}},6*60*60*1000);});
+}
+const originalLogin=Client.prototype.login;
+Client.prototype.login=async function(token){install(this);return originalLogin.call(this,token);};
