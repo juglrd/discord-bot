@@ -217,14 +217,18 @@ async function renderSkullCard({user,skulls,xp,level,rank,progress,nextLevelXp,b
   <rect x="372" y="226" width="756" height="16" rx="8" fill="#30343A"/>
   <rect x="372" y="226" width="${barWidth}" height="16" rx="8" fill="url(#accent)"/>
   ${vectorText(nextText,372,276,13,'#92979F','start',0,'regular',650)}
-  <path d="M372 310H1128" stroke="#30343A" stroke-width="2"/>
-  ${vectorText('SKULLS',372,354,12,'#92979F','start',1.2,'medium')}
-  ${vectorText(fmt(skulls),372,405,30,'#F5F5F5','start',0,'bold',220)}
-  ${vectorText('HIGHEST SKULL COUNT',630,354,12,'#92979F','start',0.8,'medium',235)}
-  ${vectorText(fmt(bestMessage),630,405,30,'#F5F5F5','start',0,'bold',220)}
-  ${vectorText('SERVER RANK',900,354,12,'#92979F','start',1.2,'medium')}
-  ${vectorText(serverRank,900,405,28,'#F5F5F5','start',0,'bold',220)}
-  ${booster?vectorText('SERVER BOOSTER  /  2X SKULLS',1128,468,11,'#92979F','end',0.8,'medium',740):''}
+  <path d="M372 310H1128" stroke="#30343A" stroke-width="2" opacity=".75"/>
+  <rect x="372" y="326" width="240" height="126" rx="16" fill="#15181D" stroke="#30343A" stroke-width="1.5"/>
+  <rect x="630" y="326" width="240" height="126" rx="16" fill="#15181D" stroke="#30343A" stroke-width="1.5"/>
+  <rect x="888" y="326" width="240" height="126" rx="16" fill="#15181D" stroke="#30343A" stroke-width="1.5"/>
+  <path d="M388 327H596M646 327H854M904 327H1112" stroke="#92979F" stroke-opacity=".24" stroke-width="1.5"/>
+  ${vectorText('SKULLS',392,361,12,'#92979F','start',1.2,'medium')}
+  ${vectorText(fmt(skulls),392,416,32,'#F5F5F5','start',0,'bold',200)}
+  ${vectorText('HIGHEST SKULL COUNT',650,361,11,'#92979F','start',0.7,'medium',200)}
+  ${vectorText(fmt(bestMessage),650,416,32,'#F5F5F5','start',0,'bold',200)}
+  ${vectorText('SERVER RANK',908,361,12,'#92979F','start',1.2,'medium')}
+  ${vectorText(serverRank,908,416,30,'#F5F5F5','start',0,'bold',200)}
+  ${booster?vectorText('SERVER BOOSTER  /  2X SKULLS',1128,486,11,'#92979F','end',0.8,'medium',740):''}
   </svg>`;
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
