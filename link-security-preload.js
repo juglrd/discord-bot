@@ -7,7 +7,6 @@ const DATA_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH
   ? (process.env.RAILWAY_VOLUME_MOUNT_PATH.endsWith('/') ? process.env.RAILWAY_VOLUME_MOUNT_PATH.slice(0,-1) : process.env.RAILWAY_VOLUME_MOUNT_PATH) + '/settings.json'
   : './settings.json';
 const cache = new Map();
-const inflight = new Map();
 const GOOGLE_KEY = process.env.GOOGLE_SAFE_BROWSING_API_KEY || '';
 const CACHE_MS = 10 * 60 * 1000;
 const MAX_URLS_PER_MESSAGE = 8;
@@ -22,9 +21,7 @@ const IP_LOGGER_HOSTS = new Set([
   'iplis.ru', 'iplog.co', 'ip-tracker.org', 'iplogger.org'
 ]);
 
-const SHORTENER_HOSTS = new Set([
-  'bit.ly', 'tinyurl.com', 't.co', 'is.gd', 'cutt.ly', 'rb.gy', 'shorturl.at', 'rebrand.ly'
-]);
+
 
 function load(){
   try{return JSON.parse(fs.readFileSync(DATA_FILE,'utf8'));}
@@ -72,7 +69,7 @@ function localVerdict(item){
   if(/\.(?:exe|scr|msi|bat|cmd|ps1|vbs|vbe|jar|hta|apk|dmg|iso)(?:$|[?#])/i.test(u.pathname))return 'direct executable download';
   return null;
 }
-function cached(url){const x=cache.get(url);if(!x||Date.now()-x.time>CACHE_MS){cache.delete(url);return null;}return x.value;}
+function cached(url){const x=cache.get(url);if(!x||Date.now()-x.time>CACHE_MS){cache.delete(url);return undefined;}return x.value;}
 function put(url,value){cache.set(url,{value,time:Date.now()});if(cache.size>2000)cache.delete(cache.keys().next().value);}
 async function safeBrowsing(urls){
   if(!GOOGLE_KEY||!urls.length)return new Map();
@@ -82,7 +79,7 @@ async function safeBrowsing(urls){
     try{
       const params=new URLSearchParams({key:GOOGLE_KEY,alt:'json'});
       for(const url of batch)params.append('urls',url);
-      const res=await fetch('https://safebrowsing.googleapis.com/v5alpha1/urls:search?'+params.toString(),{method:'GET',headers:{accept:'application/json'}});
+      const res=await fetch('https://safebrowsing.googleapis.com/v5/urls:search?'+params.toString(),{method:'GET',headers:{accept:'application/json'},signal:AbortSignal.timeout(5000)});
       if(!res.ok){
         const detail=await res.text().catch(()=>'');
         console.error('[link] Safe Browsing v5 URL lookup failed:',res.status,detail.slice(0,300));
@@ -100,7 +97,7 @@ async function safeBrowsing(urls){
 }
 async function reputation(urls){
   const verdicts=new Map(), missing=[];
-  for(const url of urls){const hit=cached(url);if(hit)verdicts.set(url,hit);else missing.push(url);}
+  for(const url of urls){const hit=cached(url);if(hit!==undefined)verdicts.set(url,hit);else missing.push(url);}
   if(missing.length){const safe=await safeBrowsing(missing);for(const url of missing){const v=safe.get(url)||null;put(url,v);verdicts.set(url,v);}}
   return verdicts;
 }
