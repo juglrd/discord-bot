@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { configureAuditWebhook, sendAuditLog, installAdvancedAuditLogs } from './audit-logs.js';
 import fs from 'node:fs';
-import { Client, GatewayIntentBits, Partials, PermissionsBitField, SlashCommandBuilder, EmbedBuilder, AttachmentBuilder, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, userMention, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ThumbnailBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags } from 'discord.js';
+import { Client, GatewayIntentBits, Partials, PermissionsBitField, SlashCommandBuilder, EmbedBuilder, AttachmentBuilder, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, userMention, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ThumbnailBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags } from 'discord.js';
 import sharp from 'sharp';
 import opentype from 'opentype.js';
 
@@ -275,13 +275,44 @@ async function interactionLog(interaction,name,result='used'){
 function parseDuration(input){ const m=String(input||'').match(/^(\d+)(s|m|h|d)$/i); return m ? Number(m[1])*({s:1000,m:60000,h:3600000,d:86400000}[m[2].toLowerCase()]) : null; }
 function formatDuration(ms){ for(const [u,v] of [['d',86400000],['h',3600000],['m',60000],['s',1000]]) if(ms>=v)return `${Math.round(ms/v)}${u}`; return '0s'; }
 function helpText(){ return '**SUM commands**\n\n**Protection**\n`/config` • View server protection status\n`/nsfw` • Configure NSFW filtering\n`/gore` • Configure gore filtering\n`/antiinvite` • Configure invite protection\n`/antispam` • Configure spam protection\n`/privacyprotection` • Configure personal-information scanning\n`/channelmode` • Set channel detection mode\n`/setlogs` • Set the moderation log channel\n\n**Moderation**\n`/warn`, `/warnings`, `/clearwarnings`\n`/timeout`, `/kick`, `/ban`\n`/lock`, `/unlock`, `/slowmode`\n\n**Skulls & community**\n`/skulls`, `/skullboard`, `/addskulls`, `/removeskulls`\n`/rank`, `/blacklist`, `/strike`, `/paststrikes`'; }
+function configurePanel(guild,cfg,page='home'){
+  const title='Server configuration';
+  const base=new EmbedBuilder().setColor(0x17191d).setTitle(title).setDescription('Manage Chug protection settings for **'+guild.name+'**.\nChanges save automatically.');
+  const button=(id,label,style=ButtonStyle.Secondary)=>new ButtonBuilder().setCustomId('cfg:'+id).setLabel(label).setStyle(style);
+  if(page==='home'){
+    base.setDescription('Choose a section to configure.\n\n**Content filters**\nNSFW and graphic-content detection\n\n**Server protection**\nAnti-spam and invite blocking\n\n**Audit logs**\nChoose where Chug sends server activity logs.');
+    return {embeds:[base],components:[
+      new ActionRowBuilder().addComponents(button('page:filters','Content filters'),button('page:protection','Server protection')),
+      new ActionRowBuilder().addComponents(button('page:logs','Audit logs'))
+    ]};
+  }
+  if(page==='filters'){
+    base.setDescription('Toggle the content filters below.\n\n'+(cfg.nsfwFilter?'🟢':'⚫')+' **NSFW filter** · '+(cfg.nsfwFilter?'Enabled':'Disabled')+'\n'+(cfg.goreFilter?'🟢':'⚫')+' **Gore filter** · '+(cfg.goreFilter?'Enabled':'Disabled'));
+    return {embeds:[base],components:[
+      new ActionRowBuilder().addComponents(button('toggle:nsfwFilter','NSFW · '+(cfg.nsfwFilter?'ON':'OFF'),cfg.nsfwFilter?ButtonStyle.Success:ButtonStyle.Secondary),button('toggle:goreFilter','Gore · '+(cfg.goreFilter?'ON':'OFF'),cfg.goreFilter?ButtonStyle.Success:ButtonStyle.Secondary)),
+      new ActionRowBuilder().addComponents(button('page:home','Back'))
+    ]};
+  }
+  if(page==='protection'){
+    base.setDescription('Toggle automatic server protection.\n\n'+(cfg.antiSpam?'🟢':'⚫')+' **Anti-spam** · '+(cfg.antiSpam?'Enabled':'Disabled')+'\n'+(cfg.antiInvite?'🟢':'⚫')+' **Anti-invite** · '+(cfg.antiInvite?'Enabled':'Disabled'));
+    return {embeds:[base],components:[
+      new ActionRowBuilder().addComponents(button('toggle:antiSpam','Anti-spam · '+(cfg.antiSpam?'ON':'OFF'),cfg.antiSpam?ButtonStyle.Success:ButtonStyle.Secondary),button('toggle:antiInvite','Anti-invite · '+(cfg.antiInvite?'ON':'OFF'),cfg.antiInvite?ButtonStyle.Success:ButtonStyle.Secondary)),
+      new ActionRowBuilder().addComponents(button('page:home','Back'))
+    ]};
+  }
+  base.setDescription('**Current log channel:** '+(cfg.auditChannelId?'<#'+cfg.auditChannelId+'>':'Not configured')+'\n\nSelect a text channel below. Chug needs **Manage Webhooks** in that channel to enable audit logs.');
+  return {embeds:[base],components:[
+    new ActionRowBuilder().addComponents(new ChannelSelectMenuBuilder().setCustomId('cfg:logs-channel').setPlaceholder('Select an audit log channel').setChannelTypes(ChannelType.GuildText)),
+    new ActionRowBuilder().addComponents(button('page:home','Back'))
+  ]};
+}
 const slashCommands=[
  new SlashCommandBuilder().setName('help').setDescription('Show moderation commands'),
  new SlashCommandBuilder().setName('ping').setDescription('Test the bot connection'),
  new SlashCommandBuilder().setName('nsfw').setDescription('Toggle NSFW filter').addStringOption(o=>o.setName('state').setDescription('on/off').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})),
  new SlashCommandBuilder().setName('gore').setDescription('Toggle gore filter').addStringOption(o=>o.setName('state').setDescription('on/off').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})),
  new SlashCommandBuilder().setName('setlogs').setDescription('Set audit log channel').addChannelOption(o=>o.setName('channel').setDescription('Log channel').addChannelTypes(ChannelType.GuildText).setRequired(true)),
- new SlashCommandBuilder().setName('config').setDescription('View protection settings'),
+ new SlashCommandBuilder().setName('config').setDescription('View protection settings'),\n new SlashCommandBuilder().setName('configure').setDescription('Open interactive server settings').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild),
  new SlashCommandBuilder().setName('warn').setDescription('Warn member').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason')),
  new SlashCommandBuilder().setName('warnings').setDescription('View warnings').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
  new SlashCommandBuilder().setName('clearwarnings').setDescription('Clear warnings').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
@@ -400,7 +431,7 @@ client.on('interactionCreate',async i=>{
   }
 
   const cfg=getConfig(i.guild.id);
-  const filterCommands=['nsfw','gore','setlogs','config','antiinvite','antispam'];
+  const filterCommands=['nsfw','gore','setlogs','config','configure','antiinvite','antispam'];
   const moderationCommands=['warn','warnings','clearwarnings','timeout','kick','ban','lock','unlock','slowmode'];
   const advancedCommands=['modpanel','modstats','history','why','channelmode','privacyprotection'];
   if(advancedCommands.includes(i.commandName)){
@@ -408,7 +439,7 @@ client.on('interactionCreate',async i=>{
     if(typeof handler==='function')return handler(i);
     return i.reply({content:'❌ Moderation systems are still loading. Please try again in a moment.',ephemeral:true}).catch(()=>{});
   }
-  const handledCommands=new Set(['help','strike','strikesetup','removestrike','paststrikes','skulls','skullboard','addskulls','removeskulls','blacklist',...filterCommands,...moderationCommands]);
+  const handledCommands=new Set(['help','configure','strike','strikesetup','removestrike','paststrikes','skulls','skullboard','addskulls','removeskulls','blacklist',...filterCommands,...moderationCommands]);
   const replyError=async e=>{
     console.error('Interaction failed:',e?.stack||e?.message||e);
     if(!i.replied&&!i.deferred)await i.reply({embeds:[serverEmbed(i.guild,'❌ Error','Something went wrong.',0xed4245)],ephemeral:true}).catch(()=>{});
@@ -506,7 +537,7 @@ client.on('interactionCreate',async i=>{
       }
     }
 
-    if(i.commandName==='config'){
+    if(i.commandName==='configure')return i.reply({...configurePanel(i.guild,cfg,'home'),ephemeral:true});\n\n    if(i.commandName==='config'){
       const status=value=>value?'✅':'❌';
       const iconURL=i.guild.iconURL({size:256});
       let accentColor=0x747f8d;
