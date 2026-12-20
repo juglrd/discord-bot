@@ -310,7 +310,7 @@ async function renderSkullLeaderboardCard(guild,viewerId,page=0){
     `);
     if(user){
       try{
-        const response=await fetch(user.displayAvatarURL({extension:'png',size:96}));
+        const response=await fetch(user.displayAvatarURL({extension:'png',size:128}));
         if(response.ok){
           const raw=Buffer.from(await response.arrayBuffer());
           const avatar=await sharp(raw).resize(48,48,{fit:'cover'}).composite([{input:circleMask,blend:'dest-in'}]).png().toBuffer();
