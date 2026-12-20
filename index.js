@@ -111,8 +111,7 @@ function skullsPageEmbed(guild,targetUser,page,booster){
     const remaining=progress.nextThreshold===null?0:Math.max(0,progress.nextThreshold-progress.xp);
     const filled=Math.round(progress.progress/10),bar='▰'.repeat(filled)+'▱'.repeat(10-filled);
     embed.setTitle('Skull rank')
-      .setDescription('**'+progress.rank+'**  ·  Level **'+progress.level+'/90**
-'+bar+'  **'+Math.round(progress.progress)+'%**')
+      .setDescription('**'+progress.rank+'**  ·  Level **'+progress.level+'/90**\n'+bar+'  **'+Math.round(progress.progress)+'%**')
       .addFields(
         {name:'XP',value:'✨ **'+fmt(progress.xp)+'**',inline:true},
         {name:'NEXT LEVEL',value:progress.nextThreshold===null?'🏆 **MAX LEVEL**':'**'+fmt(remaining)+' XP** left',inline:true}
