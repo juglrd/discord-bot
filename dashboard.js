@@ -165,7 +165,7 @@ export function startDashboard(client, getSettings) {
         const totalCpu = (cpu.user + cpu.system) / 1000000;
         const result = {
           generatedAt: new Date().toISOString(),
-          server: { name: widget?.name || guild?.name || 'Discord server', members: Number(widget?.members?.length ? widget.members.length : widget?.members_count || guild?.memberCount || 0), online: Number(widget?.presence_count || 0), channels: Array.isArray(widget?.channels) ? widget.channels.length : 0, widgetAvailable },
+          server: { name: widget?.name || guild?.name || 'Discord server', members: Number(widget?.members_count || guild?.memberCount || widget?.members?.length || 0), online: Number(widget?.presence_count || 0), channels: Array.isArray(widget?.channels) ? widget.channels.length : 0, widgetAvailable },
           bot: { online: Boolean(client.isReady()), uptime: process.uptime(), ping: Number.isFinite(client.ws.ping) ? Math.round(client.ws.ping) : 0, guilds: client.guilds.cache.size },
           moderation: { total: mods.length, counts, recent: events.filter(e => e.category === 'moderation').slice(0, 12) },
           events,
