@@ -64,7 +64,7 @@ function hostMatches(host,set){
 function localVerdict(item){
   const u=item.url, host=u.hostname.toLowerCase();
   if(hostMatches(host,IP_LOGGER_HOSTS))return 'IP logger / tracking service';
-  const ipv4=/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(host);
+  const ipv4=/^(?:\d{1,3}\.){3}\d{1,3}$/.test(host);
   const ipv6=host.includes(':');
   if(ipv4||ipv6)return 'direct IP-address URL';
   if(u.username||u.password)return 'URL contains embedded credentials';
