@@ -46,8 +46,8 @@ function cfg(guildId) {
   if (!guildSettings.has(guildId)) guildSettings.set(guildId, { ...DEFAULTS, logChannelId: settings[guildId]?.logChannelId || mainSettings[guildId]?.auditChannelId || null, ...settings[guildId], thresholds: { ...DEFAULT_THRESHOLDS, ...(settings[guildId]?.thresholds || {}) }, trustedUserIds: [...(settings[guildId]?.trustedUserIds || [])] });
   return guildSettings.get(guildId);
 }
-function logEmbed(title, description, color = 0x292d34) {
-  return new EmbedBuilder().setColor(color).setTitle(title).setDescription(description).setTimestamp();
+function logEmbed(title, description, color = 0x8b929c) {
+  return new EmbedBuilder().setColor(color).setTitle(title).setDescription(description).setTimestamp().setFooter({ text: 'Chug • Anti-nuke' });
 }
 async function log(guild, title, description, color) {
   const c = cfg(guild.id);
