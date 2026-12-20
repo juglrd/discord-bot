@@ -685,6 +685,40 @@ client.on('interactionCreate',async i=>{
   }catch(e){await replyError(e);}
 });
 
+// Repeated-message spam protection. Tracks each member separately per channel.
+const duplicateMessageBuckets = new Map();
+const DUPLICATE_SPAM_WINDOW_MS = 8000;
+const DUPLICATE_SPAM_THRESHOLD = 5;
+client.on('messageCreate', async message => {
+  try {
+    if (!message.guild || message.author.bot || message.webhookId || !message.member) return;
+    const cfg = getConfig(message.guild.id);
+    if (cfg.antiSpam === false) return;
+    if (!message.channel?.isTextBased() || !message.channel.messages) return;
+    if (!message.guild.members.me?.permissionsIn(message.channel).has(PermissionsBitField.Flags.ManageMessages)) return;
+    if (message.member.permissions.has(PermissionsBitField.Flags.ManageMessages) ||
+        message.member.permissions.has(PermissionsBitField.Flags.Administrator)) return;
+
+    const normalized = String(message.content || '').trim().replace(/\\s+/g, ' ').toLowerCase();
+    if (normalized.length < 2) return;
+    const key = message.guild.id + ':' + message.channel.id + ':' + message.author.id + ':' + normalized;
+    const now = Date.now();
+    const bucket = (duplicateMessageBuckets.get(key) || []).filter(entry => now - entry.createdAt <= DUPLICATE_SPAM_WINDOW_MS);
+    bucket.push({ message, createdAt: now });
+    duplicateMessageBuckets.set(key, bucket);
+
+    if (bucket.length < DUPLICATE_SPAM_THRESHOLD) return;
+    duplicateMessageBuckets.delete(key);
+    const duplicates = bucket.map(entry => entry.message);
+    if (duplicates.length >= 2) {
+      await message.channel.bulkDelete(duplicates, true);
+      console.log('[anti-spam] Deleted ' + duplicates.length + ' repeated messages from ' + message.author.id + ' in ' + message.guild.id);
+    }
+  } catch (error) {
+    console.error('[anti-spam] Repeated-message cleanup failed:', error?.message || error);
+  }
+});
+
 startupLog('[startup] attempting Discord login');
 await client.login(process.env.DISCORD_TOKEN);
 startupLog('[startup] Discord login successful');
