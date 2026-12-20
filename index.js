@@ -322,7 +322,7 @@ client.on('interactionCreate',async i=>{
     }
 
     if(i.commandName==='config'){
-      const status=value=>value?'Enabled':'Disabled';
+      const status=value=>value?'✅':'❌';
       const iconURL=i.guild.iconURL({size:256});
       let accentColor=0x747f8d;
       if(iconURL){
@@ -356,8 +356,7 @@ client.on('interactionCreate',async i=>{
             value:cfg.auditChannelId?'<#'+cfg.auditChannelId+'>':'Not configured',
             inline:false
           }
-        )
-        .setFooter({text:'SUM • Server configuration'});
+        );
       if(iconURL)embed.setThumbnail(iconURL);
       return i.reply({embeds:[embed]});
     }
