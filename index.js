@@ -156,24 +156,24 @@ async function renderSkullCard({user,skulls,xp,level,rank,progress,nextLevelXp,b
   <circle cx="170" cy="225" r="111" fill="none" stroke="#ceb287" stroke-opacity=".35" stroke-width="3"/>
   <image href="data:image/png;base64,${avatarData}" x="76" y="131" width="188" height="188" clip-path="url(#avatarClip)" preserveAspectRatio="xMidYMid slice"/>
   <text x="170" y="365" fill="#ffffff" font-family="DejaVu Sans,Arial,sans-serif" font-size="34" font-weight="700" text-anchor="middle">${safeName}</text>
-  <text x="170" y="402" fill="#ceb287" font-family="Arial,sans-serif" font-size="17" letter-spacing="4" text-anchor="middle">CHUG PROFILE</text>
+  <text x="170" y="402" fill="#ceb287" font-family="DejaVu Sans,sans-serif" font-size="17" letter-spacing="4" text-anchor="middle">CHUG PROFILE</text>
   <path d="M350 66V454" stroke="#ffffff" stroke-opacity=".12" stroke-width="2"/>
-  <text x="410" y="105" fill="#a9a6a3" font-family="Arial,sans-serif" font-size="19" letter-spacing="4">CURRENT RANK</text>
-  <text x="410" y="164" fill="#f5e6ce" font-family="Arial,sans-serif" font-size="48" font-weight="700">${svgEscape(rank)}</text>
-  <text x="1135" y="155" fill="#ceb287" font-family="Arial,sans-serif" font-size="30" font-weight="700" text-anchor="end">LVL ${level}/90</text>
-  <text x="410" y="222" fill="#ffffff" font-family="Arial,sans-serif" font-size="20" font-weight="700">${fmt(xp)} XP</text>
-  <text x="1135" y="222" fill="#aaa6a2" font-family="Arial,sans-serif" font-size="16" text-anchor="end">${Math.round(pct)}% COMPLETE</text>
+  <text x="410" y="105" fill="#a9a6a3" font-family="DejaVu Sans,sans-serif" font-size="19" letter-spacing="4">CURRENT RANK</text>
+  <text x="410" y="164" fill="#f5e6ce" font-family="DejaVu Sans,sans-serif" font-size="48" font-weight="700">${svgEscape(rank)}</text>
+  <text x="1135" y="155" fill="#ceb287" font-family="DejaVu Sans,sans-serif" font-size="30" font-weight="700" text-anchor="end">LVL ${level}/90</text>
+  <text x="410" y="222" fill="#ffffff" font-family="DejaVu Sans,sans-serif" font-size="20" font-weight="700">${fmt(xp)} XP</text>
+  <text x="1135" y="222" fill="#aaa6a2" font-family="DejaVu Sans,sans-serif" font-size="16" text-anchor="end">${Math.round(pct)}% COMPLETE</text>
   <rect x="410" y="244" width="725" height="18" rx="9" fill="#ffffff" fill-opacity=".10"/>
   <rect x="410" y="244" width="${725*pct/100}" height="18" rx="9" fill="url(#bar)"/>
-  <text x="410" y="292" fill="#a9a6a3" font-family="Arial,sans-serif" font-size="15" letter-spacing="2">${nextText}</text>
+  <text x="410" y="292" fill="#a9a6a3" font-family="DejaVu Sans,sans-serif" font-size="15" letter-spacing="2">${nextText}</text>
   <path d="M410 326H1135" stroke="#ffffff" stroke-opacity=".12"/>
-  <text x="410" y="370" fill="#a9a6a3" font-family="Arial,sans-serif" font-size="15" letter-spacing="2">SKULLS</text>
-  <text x="410" y="416" fill="#ffffff" font-family="Arial,sans-serif" font-size="36" font-weight="700">${fmt(skulls)} 💀</text>
-  <text x="665" y="370" fill="#a9a6a3" font-family="Arial,sans-serif" font-size="15" letter-spacing="2">BEST MESSAGE</text>
-  <text x="665" y="416" fill="#ffffff" font-family="Arial,sans-serif" font-size="36" font-weight="700">${fmt(bestMessage)}</text>
-  <text x="910" y="370" fill="#a9a6a3" font-family="Arial,sans-serif" font-size="15" letter-spacing="2">SERVER RANK</text>
-  <text x="910" y="416" fill="#ffffff" font-family="Arial,sans-serif" font-size="36" font-weight="700">${serverRank}</text>
-  <text x="1135" y="477" fill="#ceb287" font-family="Arial,sans-serif" font-size="14" text-anchor="end" letter-spacing="2">${booster?'SERVER BOOSTER · 2× SKULLS':'CHUG INTELLIGENCE'}</text>
+  <text x="410" y="370" fill="#a9a6a3" font-family="DejaVu Sans,sans-serif" font-size="15" letter-spacing="2">SKULLS</text>
+  <text x="410" y="416" fill="#ffffff" font-family="DejaVu Sans,sans-serif" font-size="36" font-weight="700">${fmt(skulls)}</text>
+  <text x="665" y="370" fill="#a9a6a3" font-family="DejaVu Sans,sans-serif" font-size="15" letter-spacing="2">BEST MESSAGE</text>
+  <text x="665" y="416" fill="#ffffff" font-family="DejaVu Sans,sans-serif" font-size="36" font-weight="700">${fmt(bestMessage)}</text>
+  <text x="910" y="370" fill="#a9a6a3" font-family="DejaVu Sans,sans-serif" font-size="15" letter-spacing="2">SERVER RANK</text>
+  <text x="910" y="416" fill="#ffffff" font-family="DejaVu Sans,sans-serif" font-size="36" font-weight="700">${serverRank}</text>
+  <text x="1135" y="477" fill="#ceb287" font-family="DejaVu Sans,sans-serif" font-size="14" text-anchor="end" letter-spacing="2">${booster?'SERVER BOOSTER · 2× SKULLS':'CHUG INTELLIGENCE'}</text>
   </svg>`;
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
