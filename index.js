@@ -710,6 +710,7 @@ client.on('interactionCreate',async i=>{
       state.active.push({id:Date.now()+'-'+i.id,reason,moderatorId:i.user.id,createdAt:now.toISOString(),expiresAt:new Date(now.getTime()+STRIKE_DURATION_MS).toISOString()});
       state.record.items=state.active;
       state.record.appealThreadId=null;
+      recordModerationCase(i.guild.id,i.user.id,target.id,'Staff strike',reason,i.channel.id);
       saveData();
       await updateStrikeBoard(i.guild);
       return i.reply({content:'✅ Strike added to '+target+'.',ephemeral:true});
