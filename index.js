@@ -2,7 +2,8 @@ import 'dotenv/config';
 import { configureAuditWebhook, sendAuditLog, installAdvancedAuditLogs } from './audit-logs.js';
 import fs from 'node:fs';
 import { Client, GatewayIntentBits, Partials, PermissionsBitField, SlashCommandBuilder, EmbedBuilder, AttachmentBuilder, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, userMention, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ThumbnailBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags } from 'discord.js';
-import sharp from 'sharp';\nimport { antiNukeCommand, handleAntiNukeCommand, installAntiNuke, setAntiNukeLogChannel } from './anti-nuke.js';
+import sharp from 'sharp';
+import { antiNukeCommand, handleAntiNukeCommand, installAntiNuke, setAntiNukeLogChannel } from './anti-nuke.js';
 import opentype from 'opentype.js';
 
 const STARTUP_LOG = './startup.log';
@@ -312,7 +313,8 @@ function configurePanel(guild,cfg,page='home'){
     new ActionRowBuilder().addComponents(button('page:home','Back'))
   ]};
 }
-const slashCommands=[\n antiNukeCommand(),
+const slashCommands=[
+ antiNukeCommand(),
  new SlashCommandBuilder().setName('help').setDescription('Show moderation commands'),
  new SlashCommandBuilder().setName('ping').setDescription('Test the bot connection'),
  new SlashCommandBuilder().setName('nsfw').setDescription('Toggle NSFW filter').addStringOption(o=>o.setName('state').setDescription('on/off').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})),
