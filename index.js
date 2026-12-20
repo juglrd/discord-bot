@@ -175,7 +175,7 @@ client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
   try{const {installModeration}=await import('./moderation-preload.js');installModeration(client);}catch(e){console.error('[startup] moderation module failed:',e?.stack||e);}
   try{const {installLinkSecurity}=await import('./link-security-preload.js');installLinkSecurity(client);}catch(e){console.error('[startup] link security module failed:',e?.stack||e);} await cleanupExpiredStrikes(); setInterval(()=>cleanupExpiredStrikes().catch(e=>console.error('Strike cleanup failed:',e?.message||e)),60000);try{await client.application.commands.set([]);console.log('Global slash commands cleared');for(const guild of client.guilds.cache.values()){try{const registered=await guild.commands.set(slashCommands);console.log(`Guild slash commands registered in ${guild.id}: ${registered.size}`);}catch(e){console.error(`Guild slash command registration failed in ${guild.id}:`,e?.message||e);}}}catch(e){console.error('Slash command registration failed:',e?.stack||e?.message||e);}});
 
-client.on('messageReactionAdd',async(reaction,user)=>{if(user.bot||!isSkullReaction(reaction))return;try{if(reaction.partial)await reaction.fetch();const message=reaction.message;if(!message?.guild||!message.author||message.author.bot||user.id===message.author.id)return;const cfg=getConfig(message.guild.id);cfg.skullReactionAwards??={};cfg.skullReactionAwards[message.id]??={};if(cfg.skullReactionAwards[message.id][user.id])return;const authorMember=await message.guild.members.fetch(message.author.id).catch(()=>null);const multiplier=authorMember?.premiumSinceTimestamp?2:1;cfg.skullReactionAwards[message.id][user.id]=multiplier;changeSkulls(message.guild.id,message.author.id,multiplier);}catch(e){console.error('Skull reaction add failed:',e?.message||e);}});
+client.on('messageReactionAdd',async(reaction,user)=>{if(user.bot||!isSkullReaction(reaction))return;try{if(reaction.partial)await reaction.fetch();const message=reaction.message;if(!message?.guild||!message.author||message.author.bot||user.id===message.author.id)return;const cfg=getConfig(message.guild.id);cfg.skullReactionAwards??={};cfg.skullReactionAwards[message.id]??={};if(cfg.skullReactionAwards[message.id][user.id])return;const authorMember=await message.guild.members.fetch(message.author.id).catch(()=>null);const multiplier=authorMember?.premiumSinceTimestamp?2:1;cfg.skullReactionAwards[message.id][user.id]=multiplier;const messageTotal=Object.values(cfg.skullReactionAwards[message.id]).reduce((sum,value)=>sum+(Number(value)||1),0);cfg.skullBestMessage??={};cfg.skullBestMessage[message.author.id]=Math.max(Number(cfg.skullBestMessage[message.author.id]||0),messageTotal);changeSkulls(message.guild.id,message.author.id,multiplier);}catch(e){console.error('Skull reaction add failed:',e?.message||e);}});
 client.on('messageReactionRemove',async(reaction,user)=>{if(user.bot||!isSkullReaction(reaction))return;try{if(reaction.partial)await reaction.fetch();const message=reaction.message;if(!message?.guild||!message.author||message.author.bot||user.id===message.author.id)return;const cfg=getConfig(message.guild.id);const awards=cfg.skullReactionAwards?.[message.id];const multiplier=awards?.[user.id]||1;if(awards){delete awards[user.id];if(!Object.keys(awards).length)delete cfg.skullReactionAwards[message.id];}changeSkulls(message.guild.id,message.author.id,-multiplier);}catch(e){console.error('Skull reaction remove failed:',e?.message||e);}});
 client.on('interactionCreate',async i=>{
   console.log('[interaction] received:',i.id,i.type,i.isChatInputCommand()?i.commandName:'non-command');
@@ -207,10 +207,23 @@ client.on('interactionCreate',async i=>{
     try{
       const targetUser=i.options.getUser('user')||i.user;
       const count=getSkulls(i.guild.id,targetUser.id);
-      await i.reply({
-        content:userMention(targetUser.id)+' has **'+count+'** :skull:',
-        allowedMentions:{users:[targetUser.id]}
-      });
+      const member=await i.guild.members.fetch(targetUser.id).catch(()=>null);
+      const booster=Boolean(member?.premiumSinceTimestamp);
+      const best=Number(getConfig(i.guild.id).skullBestMessage?.[targetUser.id]||0);
+      const fmt=n=>Number(n||0).toLocaleString('en-US');
+      const embed=new EmbedBuilder()
+        .setColor(UI.panel)
+        .setAuthor({name:targetUser.username,iconURL:targetUser.displayAvatarURL({size:128})})
+        .setTitle('Skull statistics')
+        .setDescription(targetUser.id===i.user.id?'Here are your skull statistics.':'Skull statistics for '+targetUser.username+'.')
+        .addFields(
+          {name:'TOTAL SKULLS',value:'💀 **'+fmt(count)+'**',inline:true},
+          {name:'BEST MESSAGE',value:'💀 **'+fmt(best)+'**',inline:true},
+          {name:'BOOSTER PERK',value:booster?'✅ **Enabled — 2× skulls**':'❌ **Not active**',inline:false}
+        )
+        .setThumbnail(targetUser.displayAvatarURL({size:256,dynamic:true}))
+        .setTimestamp();
+      await i.reply({embeds:[embed],allowedMentions:{parse:[]}});
     }catch(e){
       console.error('Skulls command failed:',e?.stack||e?.message||e);
       if(!i.replied&&!i.deferred)await i.reply({content:'❌ Something went wrong while checking skulls.',ephemeral:true}).catch(()=>{});
