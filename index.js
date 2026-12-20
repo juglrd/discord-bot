@@ -48,7 +48,7 @@ function loadData(){
 }
 const data = globalThis.__juglrdBotSettings ??= loadData();
 function saveData(){ try { fs.writeFileSync(DATA_FILE, JSON.stringify(data,null,2)); } catch(e) { console.error('Could not save settings:', e.message); } }
-function getConfig(guildId){ if(!data[guildId]) data[guildId]=structuredClone(DEFAULTS); data[guildId]={...DEFAULTS,...data[guildId],warns:data[guildId].warns||{},strikes:data[guildId].strikes&&typeof data[guildId].strikes==='object'?data[guildId].strikes:{},commandBlacklist:data[guildId].commandBlacklist&&typeof data[guildId].commandBlacklist==='object'?data[guildId].commandBlacklist:{},skulls:data[guildId].skulls&&typeof data[guildId].skulls==='object'?data[guildId].skulls:{},skullReactionAwards:data[guildId].skullReactionAwards&&typeof data[guildId].skullReactionAwards==='object'?data[guildId].skullReactionAwards:{},history:data[guildId].history&&typeof data[guildId].history==='object'?data[guildId].history:{},modActions:Array.isArray(data[guildId].modActions)?data[guildId].modActions:[],confessionFilteredWords:Array.isArray(data[guildId].confessionFilteredWords)?data[guildId].confessionFilteredWords:[],confessionOwners:data[guildId].confessionOwners&&typeof data[guildId].confessionOwners==='object'?data[guildId].confessionOwners:{},confessionRecords:data[guildId].confessionRecords&&typeof data[guildId].confessionRecords==='object'?data[guildId].confessionRecords:{}}; delete data[guildId].prefix; return data[guildId]; }
+function getConfig(guildId){ if(!data[guildId]) data[guildId]=structuredClone(DEFAULTS); data[guildId]={...DEFAULTS,...data[guildId],warns:data[guildId].warns||{},strikes:data[guildId].strikes&&typeof data[guildId].strikes==='object'?data[guildId].strikes:{},commandBlacklist:data[guildId].commandBlacklist&&typeof data[guildId].commandBlacklist==='object'?data[guildId].commandBlacklist:{},skulls:data[guildId].skulls&&typeof data[guildId].skulls==='object'?data[guildId].skulls:{},skullReactionAwards:data[guildId].skullReactionAwards&&typeof data[guildId].skullReactionAwards==='object'?data[guildId].skullReactionAwards:{},skullReactionHistory:data[guildId].skullReactionHistory&&typeof data[guildId].skullReactionHistory==='object'?data[guildId].skullReactionHistory:{},history:data[guildId].history&&typeof data[guildId].history==='object'?data[guildId].history:{},modActions:Array.isArray(data[guildId].modActions)?data[guildId].modActions:[],confessionFilteredWords:Array.isArray(data[guildId].confessionFilteredWords)?data[guildId].confessionFilteredWords:[],confessionOwners:data[guildId].confessionOwners&&typeof data[guildId].confessionOwners==='object'?data[guildId].confessionOwners:{},confessionRecords:data[guildId].confessionRecords&&typeof data[guildId].confessionRecords==='object'?data[guildId].confessionRecords:{}}; delete data[guildId].prefix; return data[guildId]; }
 function recordModerationCase(guildId,moderatorId,targetId,action,reason,channelId){const c=getConfig(guildId),entry={type:action,action,moderatorId,channelId,details:{reason:String(reason||'No reason provided').slice(0,500)},at:new Date().toISOString()};c.history[targetId]??=[];c.history[targetId].push(entry);c.history[targetId]=c.history[targetId].slice(-100);c.modActions.push({moderatorId,targetId,action,at:entry.at});c.modActions=c.modActions.slice(-500);saveData();}
 function isMod(member){ return !!(member?.permissions.has(PermissionsBitField.Flags.ManageGuild)||member?.permissions.has(PermissionsBitField.Flags.ManageMessages)||member?.permissions.has(PermissionsBitField.Flags.Administrator)); }
 function canBan(member){ return !!member?.permissions.has(PermissionsBitField.Flags.BanMembers); }
@@ -374,12 +374,12 @@ client.on('messageReactionAdd',async(reaction,user)=>{
     if(!message?.guild)return;
     const cfg=getConfig(message.guild.id),ownerId=cfg.confessionOwners?.[message.id];
     if(!ownerId||ownerId===user.id)return;
-    cfg.skullReactionAwards??={};
-    cfg.skullReactionAwards[message.id]??={};
-    if(Object.prototype.hasOwnProperty.call(cfg.skullReactionAwards[message.id],user.id))return;
+    cfg.skullReactionAwards??={};cfg.skullReactionHistory??={};
+    cfg.skullReactionAwards[message.id]??={};cfg.skullReactionHistory[message.id]??={};
+    if(Object.prototype.hasOwnProperty.call(cfg.skullReactionHistory[message.id],user.id))return;
     const ownerMember=await message.guild.members.fetch(ownerId).catch(()=>null);
     const multiplier=ownerMember?.premiumSinceTimestamp?2:1;
-    cfg.skullReactionAwards[message.id][user.id]=multiplier;
+    cfg.skullReactionAwards[message.id][user.id]=multiplier;cfg.skullReactionHistory[message.id][user.id]=true;
     const messageTotal=Object.values(cfg.skullReactionAwards[message.id]).reduce((sum,value)=>sum+(Number(value)||1),0);
     cfg.skullBestMessage??={};
     cfg.skullBestMessage[ownerId]=Math.max(Number(cfg.skullBestMessage[ownerId]||0),messageTotal);
