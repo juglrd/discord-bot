@@ -445,6 +445,32 @@ client.on('interactionCreate',async i=>{
     if(!i.replied&&!i.deferred)await i.reply({embeds:[serverEmbed(i.guild,'❌ Error','Something went wrong.',0xed4245)],ephemeral:true}).catch(()=>{});
   };
   try{
+    if((i.isButton()||i.isChannelSelectMenu())&&i.customId.startsWith('cfg:')){
+      if(!canManageServer(i.member))return i.reply({content:'You need **Manage Server** to change these settings.',ephemeral:true});
+      const cfg=getConfig(i.guild.id);
+      if(i.isChannelSelectMenu()&&i.customId==='cfg:logs-channel'){
+        const channel=await i.guild.channels.fetch(i.values[0]).catch(()=>null);
+        if(!channel?.isTextBased())return i.reply({content:'Choose a valid text channel.',ephemeral:true});
+        try{
+          const result=await configureAuditWebhook(i.guild,channel);
+          cfg.auditChannelId=channel.id;saveData();
+          await i.update(configurePanel(i.guild,cfg,'logs'));
+          return i.followUp({content:'Audit logs are now set to '+channel+'.'+(result.reused?' Existing webhook reused.':' Webhook created.'),ephemeral:true});
+        }catch(error){
+          return i.reply({content:'Could not enable audit logs: '+String(error?.message||error),ephemeral:true});
+        }
+      }
+      if(i.isButton()){
+        const [,action,value]=i.customId.split(':');
+        if(action==='page')return i.update(configurePanel(i.guild,cfg,value));
+        if(action==='toggle'&&['nsfwFilter','goreFilter','antiSpam','antiInvite'].includes(value)){
+          cfg[value]=!cfg[value];saveData();
+          const page=['nsfwFilter','goreFilter'].includes(value)?'filters':'protection';
+          return i.update(configurePanel(i.guild,cfg,page));
+        }
+      }
+      return;
+    }
     if(i.isButton()&&i.customId.startsWith(STRIKE_APPEAL_PREFIX)){
       const userId=i.user.id;
       const state=cleanActiveStrikes(i.guild.id,userId);
