@@ -20,7 +20,7 @@ function save() {
   catch (e) { console.error('[anti-nuke] settings save failed:', e.message); }
 }
 function cfg(guildId) {
-  if (!guildSettings.has(guildId)) guildSettings.set(guildId, { ...DEFAULTS, ...settings[guildId], thresholds: { ...DEFAULT_THRESHOLDS, ...(settings[guildId]?.thresholds || {}) }, trustedUserIds: [...(settings[guildId]?.trustedUserIds || [])] });
+  if (!guildSettings.has(guildId)) guildSettings.set(guildId, { ...DEFAULTS, logChannelId: settings[guildId]?.logChannelId || mainSettings[guildId]?.auditChannelId || null, ...settings[guildId], thresholds: { ...DEFAULT_THRESHOLDS, ...(settings[guildId]?.thresholds || {}) }, trustedUserIds: [...(settings[guildId]?.trustedUserIds || [])] });
   return guildSettings.get(guildId);
 }
 function logEmbed(title, description, color = 0x292d34) {
