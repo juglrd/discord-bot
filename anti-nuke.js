@@ -181,6 +181,18 @@ async function track(guild, action, executor, details, affected = []) {
       await log(guild, 'Channel recovery', result, 0x57b77a);
     }
   }
+  if (action === 'channelPermissionUpdate') {
+    for (const id of [...new Set(recent.map(x => x.item).filter(Boolean))]) {
+      const snap = channelSnapshots.get(guild.id + ':' + id);
+      const channel = await guild.channels.fetch(id).catch(() => null);
+      if (!snap || !channel?.permissionOverwrites) continue;
+      const overwrites = snap.permissionOverwrites.map(item => ({
+        id: item.id, type: item.type, allow: BigInt(item.allow), deny: BigInt(item.deny)
+      }));
+      await channel.permissionOverwrites.set(overwrites, 'Chug anti-nuke: restore previous channel permissions')
+        .catch(error => log(guild, 'Channel permission recovery failed', error?.message || 'Could not restore overwrites', 0xed4245));
+    }
+  }
   if (action === 'channelCreate') {
     for (const channel of recent.map(x => x.item).filter(Boolean)) {
       if (channel?.deletable) await channel.delete('Chug anti-nuke: mass channel creation').catch(() => {});
@@ -281,10 +293,34 @@ export function installAntiNuke(client) {
     if (cfg(channel.guild.id).enabled) {
       const before = oldChannel.permissionOverwrites?.cache?.map(x => x.id + ':' + x.allow.bitfield + ':' + x.deny.bitfield).sort().join('|') || '';
       const after = channel.permissionOverwrites?.cache?.map(x => x.id + ':' + x.allow.bitfield + ':' + x.deny.bitfield).sort().join('|') || '';
-      if (before !== after) auditAndTrack(channel.guild, 'channelPermissionUpdate', AuditLogEvent.ChannelOverwriteUpdate, channel.id,
-        'Channel permission overwrites changed: **' + channel.name + '**').catch(() => {});
+      if (before !== after) {
+        // Preserve the last known-good overwrite snapshot before updating other channel metadata.
+        const key = channel.guild.id + ':' + channel.id;
+        const previous = channelSnapshots.get(key);
+        if (previous) {
+          previous.permissionOverwrites = oldChannel.permissionOverwrites?.cache?.map(x => ({
+            id: x.id, type: x.type, allow: x.allow.bitfield.toString(), deny: x.deny.bitfield.toString()
+          })) || previous.permissionOverwrites;
+          channelSnapshots.set(key, previous);
+          saveSnapshots();
+        } else {
+          rememberChannel(oldChannel);
+        }
+        auditAndTrack(channel.guild, 'channelPermissionUpdate', AuditLogEvent.ChannelOverwriteUpdate, channel.id,
+          'Channel permission overwrites changed: **' + channel.name + '**', [channel.id]).catch(() => {});
+      }
     }
     rememberChannel(channel);
+    if (oldChannel.permissionOverwrites?.cache?.map(x => x.id + ':' + x.allow.bitfield + ':' + x.deny.bitfield).sort().join('|') !== channel.permissionOverwrites?.cache?.map(x => x.id + ':' + x.allow.bitfield + ':' + x.deny.bitfield).sort().join('|')) {
+      const snap = channelSnapshots.get(channel.guild.id + ':' + channel.id);
+      if (snap) {
+        snap.permissionOverwrites = oldChannel.permissionOverwrites?.cache?.map(x => ({
+          id: x.id, type: x.type, allow: x.allow.bitfield.toString(), deny: x.deny.bitfield.toString()
+        })) || [];
+        channelSnapshots.set(channel.guild.id + ':' + channel.id, snap);
+        saveSnapshots();
+      }
+    }
   });
   client.on('channelDelete', channel => {
     const guild = channel.guild;
