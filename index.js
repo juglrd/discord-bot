@@ -601,7 +601,7 @@ client.on('interactionCreate',async i=>{
       const reveal=i.options.getBoolean('reveal')||false;
       const safeMessage=raw.replace(/@/g,'@\u200b');
       const embed=new EmbedBuilder().setColor(UI.panel).setTitle('Confession').setDescription(safeMessage).setTimestamp();
-      if(reveal)embed.setFooter({text:'Submitted by '+i.user.username});
+      if(reveal)embed.addFields({name:'Submitted by',value:'<@'+i.user.id+'>'});
       const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('confess:delete').setLabel('Remove confession').setStyle(ButtonStyle.Secondary));
       await channel.send({embeds:[embed],components:[row],allowedMentions:{parse:[]}});
       return i.reply({content:reveal?'Your confession has been posted with your identity revealed.':'Your confession has been posted anonymously.',ephemeral:true});
