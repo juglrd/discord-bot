@@ -484,15 +484,21 @@ async function handleConfessionSubmission(i,reveal,raw,image){
   const blocked=cfg.confessionFilteredWords.find(word=>normalized.includes(' '+word.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').replace(/\s+/g,' ').trim()+' '));
   if(blocked)return i.reply({content:'Your confession contains a filtered word or phrase and was not posted.',ephemeral:true});
   const safeMessage=raw.replace(/@/g,'@\u200b');
-  const embed=new EmbedBuilder().setColor(UI.panel).setTitle('Confession').setDescription(safeMessage||'Image confession').setTimestamp();
   const files=[];
+  let imageName=null;
   if(image){
     const imageResponse=await fetch(image.url);
     if(!imageResponse.ok)return i.reply({content:'I could not retrieve that image. Please try again.',ephemeral:true});
     const imageBuffer=Buffer.from(await imageResponse.arrayBuffer());
     const extension=(image.contentType.split('/')[1]||'png').replace(/[^a-z0-9]/gi,'');
-    files.push(new AttachmentBuilder(imageBuffer,{name:'confession-image.'+extension}));
+    imageName='confession-image.'+extension;
+    files.push(new AttachmentBuilder(imageBuffer,{name:imageName}));
   }
+  cfg.confessionCount=(Number(cfg.confessionCount)||0)+1;
+  const confessionNumber=cfg.confessionCount;
+  const embed=new EmbedBuilder().setColor(UI.panel).setTitle('Confession #'+confessionNumber).setTimestamp();
+  if(safeMessage)embed.setDescription(safeMessage);
+  if(imageName)embed.setImage('attachment://'+imageName);
   if(reveal)embed.addFields({name:'Submitted by',value:'<@'+i.user.id+'>'}).setThumbnail(i.user.displayAvatarURL({size:256,dynamic:true}));
   const row=new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('confess:start').setLabel('Post a confession').setStyle(ButtonStyle.Secondary),
@@ -501,7 +507,7 @@ async function handleConfessionSubmission(i,reveal,raw,image){
   const posted=await channel.send({embeds:[embed],files,components:[row],allowedMentions:{parse:[]}});
   cfg.confessionOwners[posted.id]=i.user.id;cfg.confessionCooldowns[i.user.id]=now;saveData();
   const auditChannel=cfg.auditChannelId?await i.guild.channels.fetch(cfg.auditChannelId).catch(()=>null):null;
-  if(auditChannel?.isTextBased())await auditChannel.send({embeds:[new EmbedBuilder().setColor(0x92979f).setTitle('Confession submitted').setDescription('Submitter: <@'+i.user.id+'> ('+i.user.id+')\nConfession: <#'+channel.id+'> · https://discord.com/channels/'+i.guild.id+'/'+channel.id+'/'+posted.id+'\nIdentity public: '+(reveal?'Yes':'No')+'\nImage attached: '+(image?'Yes':'No')).setTimestamp()],allowedMentions:{parse:[]}}).catch(()=>{});
+  if(auditChannel?.isTextBased())await auditChannel.send({embeds:[new EmbedBuilder().setColor(0x92979f).setTitle('Confession #'+confessionNumber+' submitted').setDescription('Confession: #'+confessionNumber+'\nSubmitter: <@'+i.user.id+'> ('+i.user.id+')\nConfession: <#'+channel.id+'> · https://discord.com/channels/'+i.guild.id+'/'+channel.id+'/'+posted.id+'\nIdentity public: '+(reveal?'Yes':'No')+'\nImage attached: '+(image?'Yes':'No')).setTimestamp()],allowedMentions:{parse:[]}}).catch(()=>{});
   return i.reply({content:reveal?'Your confession has been posted with your identity revealed.':'Your confession has been posted anonymously. Only server staff can see who submitted it.',ephemeral:true});
 }
 
