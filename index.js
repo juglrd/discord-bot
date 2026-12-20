@@ -659,7 +659,7 @@ client.on('interactionCreate',async i=>{
       const reveal=i.options.getBoolean('reveal')||false,safeMessage=raw.replace(/@/g,'@\u200b');
       const embed=new EmbedBuilder().setColor(UI.panel).setTitle('Confession').setDescription(safeMessage||'Image confession').setTimestamp();
       const files=[];
-      if(image)files.push(new AttachmentBuilder(image.url,{name:'confession-image.'+(image.contentType.split('/')[1]||'png').replace(/[^a-z0-9]/gi,'')}));
+      if(image){const imageResponse=await fetch(image.url);if(!imageResponse.ok)return i.reply({content:'I could not retrieve that image. Please try again.',ephemeral:true});const imageBuffer=Buffer.from(await imageResponse.arrayBuffer());files.push(new AttachmentBuilder(imageBuffer,{name:'confession-image.'+(image.contentType.split('/')[1]||'png').replace(/[^a-z0-9]/gi,'')}));}
       if(reveal)embed.addFields({name:'Submitted by',value:'<@'+i.user.id+'>'}).setThumbnail(i.user.displayAvatarURL({size:256,dynamic:true}));
       else if(!image){
         const avatarResponse=await fetch(client.user.displayAvatarURL({extension:'png',size:256}));
