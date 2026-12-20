@@ -131,6 +131,44 @@ function skullsPageRow(ownerId,targetId,page){
   return new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('skulls:'+next+':'+ownerId+':'+targetId).setLabel(next==='rank'?'View Rank & XP':'Back to Stats').setStyle(ButtonStyle.Secondary));
 }
 
+
+const BITMAP_GLYPHS = {
+  A:["01110","10001","10001","11111","10001","10001","10001"],B:["11110","10001","10001","11110","10001","10001","11110"],
+  C:["01111","10000","10000","10000","10000","10000","01111"],D:["11110","10001","10001","10001","10001","10001","11110"],
+  E:["11111","10000","10000","11110","10000","10000","11111"],F:["11111","10000","10000","11110","10000","10000","10000"],
+  G:["01111","10000","10000","10111","10001","10001","01111"],H:["10001","10001","10001","11111","10001","10001","10001"],
+  I:["11111","00100","00100","00100","00100","00100","11111"],J:["00111","00010","00010","00010","10010","10010","01100"],
+  K:["10001","10010","10100","11000","10100","10010","10001"],L:["10000","10000","10000","10000","10000","10000","11111"],
+  M:["10001","11011","10101","10101","10001","10001","10001"],N:["10001","11001","10101","10011","10001","10001","10001"],
+  O:["01110","10001","10001","10001","10001","10001","01110"],P:["11110","10001","10001","11110","10000","10000","10000"],
+  Q:["01110","10001","10001","10001","10101","10010","01101"],R:["11110","10001","10001","11110","10100","10010","10001"],
+  S:["01111","10000","10000","01110","00001","00001","11110"],T:["11111","00100","00100","00100","00100","00100","00100"],
+  U:["10001","10001","10001","10001","10001","10001","01110"],V:["10001","10001","10001","10001","10001","01010","00100"],
+  W:["10001","10001","10001","10101","10101","10101","01010"],X:["10001","10001","01010","00100","01010","10001","10001"],
+  Y:["10001","10001","01010","00100","00100","00100","00100"],Z:["11111","00001","00010","00100","01000","10000","11111"],
+  0:["01110","10001","10011","10101","11001","10001","01110"],1:["00100","01100","00100","00100","00100","00100","01110"],
+  2:["01110","10001","00001","00010","00100","01000","11111"],3:["11110","00001","00001","01110","00001","00001","11110"],
+  4:["00010","00110","01010","10010","11111","00010","00010"],5:["11111","10000","10000","11110","00001","00001","11110"],
+  6:["01110","10000","10000","11110","10001","10001","01110"],7:["11111","00001","00010","00100","01000","01000","01000"],
+  8:["01110","10001","10001","01110","10001","10001","01110"],9:["01110","10001","10001","01111","00001","00001","01110"],
+  " ":["00000","00000","00000","00000","00000","00000","00000"],"#":["01010","11111","01010","01010","11111","01010","00000"],
+  "/":["00001","00010","00010","00100","01000","01000","10000"],"%":["11001","11010","00100","01000","10110","00110","00000"],
+  ".":["00000","00000","00000","00000","00000","00110","00110"],"-":["00000","00000","00000","11111","00000","00000","00000"],
+  ":":["00000","00110","00110","00000","00110","00110","00000"],"?":["01110","10001","00001","00010","00100","00000","00100"]
+};
+function bitmapText(value,x,y,fontSize,fill,anchor='start',letterSpacing=0){
+  const text=String(value??'').normalize('NFKD').replace(/[^\\x20-\\x7E]/g,'?').toUpperCase();
+  const scale=Math.max(1,fontSize/7),advance=6*scale+letterSpacing,totalWidth=Math.max(0,text.length*advance-letterSpacing);
+  let start=x;if(anchor==='middle')start-=totalWidth/2;else if(anchor==='end')start-=totalWidth;
+  let shapes='';
+  for(let i=0;i<text.length;i++){
+    const glyph=BITMAP_GLYPHS[text[i]]||BITMAP_GLYPHS['?'];
+    for(let row=0;row<7;row++)for(let col=0;col<5;col++)if(glyph[row][col]==='1')
+      shapes+='<rect x="'+(start+i*advance+col*scale).toFixed(2)+'" y="'+(y-7*scale+row*scale).toFixed(2)+'" width="'+(scale*0.94).toFixed(2)+'" height="'+(scale*0.94).toFixed(2)+'"/>';
+  }
+  return '<g fill="'+fill+'">'+shapes+'</g>';
+}
+
 function svgEscape(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[ch]));}
 async function renderSkullCard({user,skulls,xp,level,rank,progress,nextLevelXp,bestMessage,serverRank,booster}){
   const width=1200,height=520;
@@ -154,25 +192,25 @@ async function renderSkullCard({user,skulls,xp,level,rank,progress,nextLevelXp,b
   <rect x="2" y="2" width="1196" height="516" rx="26" fill="none" stroke="#30343A" stroke-width="2"/>
   <circle cx="166" cy="205" r="101" fill="#23262B" stroke="#92979F" stroke-opacity=".55" stroke-width="3"/>
   <image href="data:image/png;base64,${avatarData}" x="78" y="117" width="176" height="176" clip-path="url(#avatarClip)" preserveAspectRatio="xMidYMid slice"/>
-  <text x="166" y="344" fill="#F5F5F5" font-family="DejaVu Sans,sans-serif" font-size="30" font-weight="700" text-anchor="middle">${safeName}</text>
-  <text x="166" y="378" fill="#92979F" font-family="DejaVu Sans,sans-serif" font-size="14" letter-spacing="3" text-anchor="middle">CHUG PROFILE</text>
+  ${bitmapText(safeName,166,344,30,'#F5F5F5','middle')}
+  ${bitmapText('CHUG PROFILE',166,378,14,'#92979F','middle',3)}
   <path d="M320 54V466" stroke="#30343A" stroke-width="2"/>
-  <text x="372" y="91" fill="#92979F" font-family="DejaVu Sans,sans-serif" font-size="16" letter-spacing="3">CURRENT RANK</text>
-  <text x="372" y="148" fill="#F5F5F5" font-family="DejaVu Sans,sans-serif" font-size="43" font-weight="700">${svgEscape(rank)}</text>
-  <text x="1128" y="143" fill="#F5F5F5" font-family="DejaVu Sans,sans-serif" font-size="26" font-weight="700" text-anchor="end">LEVEL ${level}/90</text>
-  <text x="372" y="205" fill="#F5F5F5" font-family="DejaVu Sans,sans-serif" font-size="20" font-weight="700">${fmt(xp)} XP</text>
-  <text x="1128" y="205" fill="#92979F" font-family="DejaVu Sans,sans-serif" font-size="15" text-anchor="end">${Math.round(pct)}% COMPLETE</text>
+  ${bitmapText('CURRENT RANK',372,91,16,'#92979F','start',3)}
+  ${bitmapText(rank,372,148,43,'#F5F5F5')}
+  ${bitmapText('LEVEL '+level+'/90',1128,143,26,'#F5F5F5','end')}
+  ${bitmapText(fmt(xp)+' XP',372,205,20,'#F5F5F5')}
+  ${bitmapText(Math.round(pct)+'% COMPLETE',1128,205,15,'#92979F','end')}
   <rect x="372" y="226" width="756" height="16" rx="8" fill="#30343A"/>
   <rect x="372" y="226" width="${barWidth}" height="16" rx="8" fill="url(#accent)"/>
-  <text x="372" y="276" fill="#92979F" font-family="DejaVu Sans,sans-serif" font-size="14" letter-spacing="1.5">${nextText}</text>
+  ${bitmapText(nextText,372,276,14,'#92979F','start',1.5)}
   <path d="M372 310H1128" stroke="#30343A" stroke-width="2"/>
-  <text x="372" y="354" fill="#92979F" font-family="DejaVu Sans,sans-serif" font-size="14" letter-spacing="2">SKULLS</text>
-  <text x="372" y="405" fill="#F5F5F5" font-family="DejaVu Sans,sans-serif" font-size="36" font-weight="700">${fmt(skulls)}</text>
-  <text x="630" y="354" fill="#92979F" font-family="DejaVu Sans,sans-serif" font-size="14" letter-spacing="2">BEST MESSAGE</text>
-  <text x="630" y="405" fill="#F5F5F5" font-family="DejaVu Sans,sans-serif" font-size="36" font-weight="700">${fmt(bestMessage)}</text>
-  <text x="900" y="354" fill="#92979F" font-family="DejaVu Sans,sans-serif" font-size="14" letter-spacing="2">SERVER RANK</text>
-  <text x="900" y="405" fill="#F5F5F5" font-family="DejaVu Sans,sans-serif" font-size="36" font-weight="700">${svgEscape(serverRank)}</text>
-  <text x="1128" y="468" fill="#92979F" font-family="DejaVu Sans,sans-serif" font-size="13" text-anchor="end" letter-spacing="1.5">${booster?'SERVER BOOSTER  /  2X SKULLS':'CHUG INTELLIGENCE'}</text>
+  ${bitmapText('SKULLS',372,354,14,'#92979F','start',2)}
+  ${bitmapText(fmt(skulls),372,405,36,'#F5F5F5')}
+  ${bitmapText('BEST MESSAGE',630,354,14,'#92979F','start',2)}
+  ${bitmapText(fmt(bestMessage),630,405,36,'#F5F5F5')}
+  ${bitmapText('SERVER RANK',900,354,14,'#92979F','start',2)}
+  ${bitmapText(serverRank,900,405,36,'#F5F5F5')}
+  ${bitmapText(booster?'SERVER BOOSTER  /  2X SKULLS':'CHUG INTELLIGENCE',1128,468,13,'#92979F','end',1.5)}
   </svg>`;
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
