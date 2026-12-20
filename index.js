@@ -110,7 +110,8 @@ function skullsPageEmbed(guild,targetUser,page,booster){
     const remaining=progress.nextThreshold===null?0:Math.max(0,progress.nextThreshold-progress.xp);
     const filled=Math.round(progress.progress/10),bar='▰'.repeat(filled)+'▱'.repeat(10-filled);
     embed.setTitle('Skull rank')
-      .setDescription('**'+progress.rank+'**  ·  Level **'+progress.level+'/90**\\n'+bar+'  **'+Math.round(progress.progress)+'%**')
+      .setDescription('**'+progress.rank+'**  ·  Level **'+progress.level+'/90**
+'+bar+'  **'+Math.round(progress.progress)+'%**')
       .addFields(
         {name:'XP',value:'✨ **'+fmt(progress.xp)+'**',inline:true},
         {name:'NEXT LEVEL',value:progress.nextThreshold===null?'🏆 **MAX LEVEL**':'**'+fmt(remaining)+' XP** left',inline:true}
@@ -273,7 +274,8 @@ function skullboardEmbed(guild,viewerId){
     ;
 }
 async function interactionLog(interaction,name,result='used'){
-  const text=['**User:** '+interaction.user+' ('+interaction.user.id+')','**Channel:** <#'+interaction.channelId+'>','**Command:** /'+name,'**Result:** '+result].join('\\n');
+  const text=['**User:** '+interaction.user+' ('+interaction.user.id+')','**Channel:** <#'+interaction.channelId+'>','**Command:** /'+name,'**Result:** '+result].join('
+');
   await sendAuditLog(interaction.guild,commandEmbed('📋 Command used',text,0x5865f2));
 }
 function parseDuration(input){ const m=String(input||'').match(/^(\d+)(s|m|h|d)$/i); return m ? Number(m[1])*({s:1000,m:60000,h:3600000,d:86400000}[m[2].toLowerCase()]) : null; }
@@ -493,6 +495,7 @@ client.on('interactionCreate',async i=>{
       return i.reply({content:'✅ Private appeal thread created: <#'+thread.id+'>',ephemeral:true});
     }
     if(!i.isChatInputCommand())return;
+    if(i.commandName==='antinuke')return handleAntiNukeCommand(i);
     if(!handledCommands.has(i.commandName))return i.reply({embeds:[serverEmbed(i.guild,'❌ Command unavailable','Unrecognized slash command.',0xed4245)],ephemeral:true}).catch(()=>{});
     interactionLog(i,i.commandName).catch(()=>{});
 
@@ -560,7 +563,9 @@ client.on('interactionCreate',async i=>{
       try{
         const result=await configureAuditWebhook(i.guild,ch);
         cfg.auditChannelId=ch.id;saveData();setAntiNukeLogChannel(i.guild.id,ch.id);
-        return i.reply({embeds:[serverEmbed(i.guild,'📋 Webhook audit logs enabled','SUM has '+(result.reused?'reconnected to the existing':'created a new')+' audit webhook in '+ch+'.\\n\\nMessage edits/deletions, member joins/leaves, bans, role changes, channel changes, moderation detections and command activity will be sent here.',0x57f287)]});
+        return i.reply({embeds:[serverEmbed(i.guild,'📋 Webhook audit logs enabled','SUM has '+(result.reused?'reconnected to the existing':'created a new')+' audit webhook in '+ch+'.
+
+Message edits/deletions, member joins/leaves, bans, role changes, channel changes, moderation detections and command activity will be sent here.',0x57f287)]});
       }catch(e){
         console.error('[audit] webhook setup failed:',e?.stack||e);
         return i.reply({embeds:[serverEmbed(i.guild,'❌ Could not configure audit logs',String(e?.message||'Webhook setup failed.'),0xed4245)],ephemeral:true});
