@@ -67,6 +67,8 @@ const commandGuard = globalThis.__juglrdCommandGuard ??= {
 };
 const UI={panel:0x25242a};
 function commandEmbed(title,description,color=UI.panel){ return new EmbedBuilder().setTitle(title).setDescription(description).setColor(UI.panel).setTimestamp(); }
+function serverEmbed(guild,title,description,color=UI.panel){ const e=commandEmbed(title,description,color); const icon=guild?.iconURL?.({size:256}); if(icon)e.setThumbnail(icon); return e; }
+function memberEmbed(member,title,description,color=UI.panel){ const e=commandEmbed(title,description,color); const icon=member?.displayAvatarURL?.({size:256})||member?.user?.displayAvatarURL?.({size:256}); if(icon)e.setThumbnail(icon); return e; }
 function warningEmbed(target,reason,moderator){
   const safeReason=String(reason||'No reason provided').replace(/\r?\n/g,' ').replace(/`/g,'ˋ').slice(0,800);
   return new EmbedBuilder()
@@ -279,7 +281,7 @@ client.on('interactionCreate',async i=>{
   const handledCommands=new Set(['help','strike','strikesetup','removestrike','paststrikes','skulls','skullboard','addskulls','removeskulls','blacklist',...filterCommands,...moderationCommands]);
   const replyError=async e=>{
     console.error('Interaction failed:',e?.stack||e?.message||e);
-    if(!i.replied&&!i.deferred)await i.reply({embeds:[commandEmbed('❌ Error','Something went wrong.',0xed4245)],ephemeral:true}).catch(()=>{});
+    if(!i.replied&&!i.deferred)await i.reply({embeds:[serverEmbed(i.guild,'❌ Error','Something went wrong.',0xed4245)],ephemeral:true}).catch(()=>{});
   };
   try{
     if(i.isButton()&&i.customId.startsWith(STRIKE_APPEAL_PREFIX)){
@@ -300,7 +302,7 @@ client.on('interactionCreate',async i=>{
       return i.reply({content:'✅ Private appeal thread created: <#'+thread.id+'>',ephemeral:true});
     }
     if(!i.isChatInputCommand())return;
-    if(!handledCommands.has(i.commandName))return i.reply({embeds:[commandEmbed('❌ Command unavailable','Unrecognized slash command.',0xed4245)],ephemeral:true}).catch(()=>{});
+    if(!handledCommands.has(i.commandName))return i.reply({embeds:[serverEmbed(i.guild,'❌ Command unavailable','Unrecognized slash command.',0xed4245)],ephemeral:true}).catch(()=>{});
     interactionLog(i,i.commandName).catch(()=>{});
 
 
@@ -340,43 +342,43 @@ client.on('interactionCreate',async i=>{
     }
 
     if(filterCommands.includes(i.commandName)&&!canManageServer(i.member))
-      return i.reply({embeds:[commandEmbed('🔒 Permission denied','You need **Manage Server** to use this command.',0xed4245)],ephemeral:true});
+      return i.reply({embeds:[serverEmbed(i.guild,'🔒 Permission denied','You need **Manage Server** to use this command.',0xed4245)],ephemeral:true});
 
     if(moderationCommands.includes(i.commandName)&&!canBan(i.member))
-      return i.reply({embeds:[commandEmbed('🔒 Permission denied','You need **Ban Members** to use moderation commands.',0xed4245)],ephemeral:true});
+      return i.reply({embeds:[serverEmbed(i.guild,'🔒 Permission denied','You need **Ban Members** to use moderation commands.',0xed4245)],ephemeral:true});
 
     if(['strikesetup','removestrike','paststrikes'].includes(i.commandName)&&!canManageServer(i.member))return i.reply({content:'❌ You need **Manage Server** to use this command.',ephemeral:true});
 
     if(i.commandName==='strike'&&!canManageServer(i.member))
-      return i.reply({embeds:[commandEmbed('🔒 Permission denied','You need **Manage Server** to use this command.',0xed4245)],ephemeral:true});
+      return i.reply({embeds:[serverEmbed(i.guild,'🔒 Permission denied','You need **Manage Server** to use this command.',0xed4245)],ephemeral:true});
 
     if(i.commandName==='help')
-      return i.reply({embeds:[commandEmbed('📖 Commands',helpText(cfg.prefix||DEFAULT_PREFIX))]});
+      return i.reply({embeds:[serverEmbed(i.guild,'📖 Commands',helpText(cfg.prefix||DEFAULT_PREFIX))]});
 
     if(i.commandName==='prefix'){
       const p=i.options.getString('value');
       if(!p||p.length>3||/\s/.test(p)||p.startsWith('/'))
-        return i.reply({embeds:[commandEmbed('⚙️ Invalid prefix','Prefix must be 1-3 non-space characters and cannot start with /.',0xed4245)],ephemeral:true});
+        return i.reply({embeds:[serverEmbed(i.guild,'⚙️ Invalid prefix','Prefix must be 1-3 non-space characters and cannot start with /.',0xed4245)],ephemeral:true});
       cfg.prefix=p;saveData();
-      return i.reply({embeds:[commandEmbed('⚙️ Prefix changed','Prefix is now '+p+'.',0x57f287)]});
+      return i.reply({embeds:[serverEmbed(i.guild,'⚙️ Prefix changed','Prefix is now '+p+'.',0x57f287)]});
     }
 
     if(['nsfw','gore','antiinvite','antispam'].includes(i.commandName)){
       const state=i.options.getString('state');
       const key=i.commandName==='nsfw'?'nsfwFilter':i.commandName==='gore'?'goreFilter':i.commandName==='antiinvite'?'antiInvite':'antiSpam';
       cfg[key]=state==='on';saveData();
-      return i.reply({embeds:[commandEmbed('🛡️ Filter updated','**'+i.commandName.toUpperCase()+'** is now **'+state+'**.',0x57f287)]});
+      return i.reply({embeds:[serverEmbed(i.guild,'🛡️ Filter updated','**'+i.commandName.toUpperCase()+'** is now **'+state+'**.',0x57f287)]});
     }
 
     if(i.commandName==='setlogs'){
       const ch=i.options.getChannel('channel');
-      if(!ch?.isTextBased())return i.reply({embeds:[commandEmbed('📋 Audit logs','Choose a text channel.',0xed4245)],ephemeral:true});
+      if(!ch?.isTextBased())return i.reply({embeds:[serverEmbed(i.guild,'📋 Audit logs','Choose a text channel.',0xed4245)],ephemeral:true});
       cfg.auditChannelId=ch.id;saveData();
-      return i.reply({embeds:[commandEmbed('📋 Audit logs enabled','Commands and moderation events will be logged to '+ch+'.',0x57f287)]});
+      return i.reply({embeds:[serverEmbed(i.guild,'📋 Audit logs enabled','Commands and moderation events will be logged to '+ch+'.',0x57f287)]});
     }
 
     if(i.commandName==='config')
-      return i.reply({embeds:[new EmbedBuilder().setTitle('🛡️ Server protection').setColor(0x5865f2).setTimestamp()
+      return i.reply({embeds:[new EmbedBuilder().setTitle('🛡️ Server protection').setColor(UI.panel).setThumbnail(i.guild.iconURL({size:256})).setTimestamp()
         .addFields(
           {name:'Prefix',value:cfg.prefix,inline:true},
           {name:'NSFW',value:cfg.nsfwFilter?'🟢 On':'🔴 Off',inline:true},
@@ -389,7 +391,7 @@ client.on('interactionCreate',async i=>{
     const target=user?await i.guild.members.fetch(user.id).catch(()=>null):null;
 
     if(['warn','warnings','clearwarnings','timeout','kick','ban'].includes(i.commandName)&&!target)
-      return i.reply({embeds:[commandEmbed('❌ Missing member','That user is not currently in this server.',0xed4245)],ephemeral:true});
+      return i.reply({embeds:[serverEmbed(i.guild,'❌ Missing member','That user is not currently in this server.',0xed4245)],ephemeral:true});
 
     if(i.commandName==='strikesetup'){
       if(!i.channel?.isTextBased()||!i.channel.threads)return i.reply({content:'❌ Use this command in a normal text channel.',ephemeral:true});
@@ -464,27 +466,27 @@ client.on('interactionCreate',async i=>{
 
     if(i.commandName==='clearwarnings'){
       delete cfg.warnings[target.id];saveData();
-      return i.reply({embeds:[commandEmbed('🧹 Warnings cleared','Cleared warnings for '+target+'.',0x57f287)]});
+      return i.reply({embeds:[serverEmbed(i.guild,'🧹 Warnings cleared','Cleared warnings for '+target+'.',0x57f287)]});
     }
 
     if(i.commandName==='timeout'){
       const duration=i.options.getString('duration');
       const ms=parseDuration(duration);
-      if(!ms)return i.reply({embeds:[commandEmbed('⏱️ Invalid duration','Use a duration like 10m, 2h, or 1d.',0xed4245)],ephemeral:true});
+      if(!ms)return i.reply({embeds:[serverEmbed(i.guild,'⏱️ Invalid duration','Use a duration like 10m, 2h, or 1d.',0xed4245)],ephemeral:true});
       const actual=Math.min(ms,28*86400000);
       const reason=i.options.getString('reason')||'No reason provided';
       await target.timeout(actual,reason);
-      return i.reply({embeds:[commandEmbed('⏱️ Member timed out','Timed out '+target+' for '+formatDuration(actual)+'.',0x57f287)]});
+      return i.reply({embeds:[serverEmbed(i.guild,'⏱️ Member timed out','Timed out '+target+' for '+formatDuration(actual)+'.',0x57f287)]});
     }
 
     if(i.commandName==='kick'){
       await target.kick(i.options.getString('reason')||'No reason provided');
-      return i.reply({embeds:[commandEmbed('👢 Member kicked','Kicked '+target.user.tag+'.',0x57f287)]});
+      return i.reply({embeds:[serverEmbed(i.guild,'👢 Member kicked','Kicked '+target.user.tag+'.',0x57f287)]});
     }
 
     if(i.commandName==='ban'){
       await target.ban({reason:i.options.getString('reason')||'No reason provided'});
-      return i.reply({embeds:[commandEmbed('🔨 Member banned','Banned '+target.user.tag+'.',0xed4245)]});
+      return i.reply({embeds:[serverEmbed(i.guild,'🔨 Member banned','Banned '+target.user.tag+'.',0xed4245)]});
     }
 
     if(i.commandName==='lock'||i.commandName==='unlock'){
@@ -496,7 +498,7 @@ client.on('interactionCreate',async i=>{
     if(i.commandName==='slowmode'){
       const seconds=i.options.getInteger('seconds');
       await i.channel.setRateLimitPerUser(seconds);
-      return i.reply({embeds:[commandEmbed('🐢 Slowmode updated','Slowmode set to '+seconds+'s.',0x57f287)]});
+      return i.reply({embeds:[serverEmbed(i.guild,'🐢 Slowmode updated','Slowmode set to '+seconds+'s.',0x57f287)]});
     }
 
   }catch(e){await replyError(e);}
