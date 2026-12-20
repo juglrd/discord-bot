@@ -19,6 +19,10 @@ export function recordDashboardEvent(guildId, category, title, severity = 'info'
     title: String(title || 'Event').slice(0, 100),
     severity: ['success', 'warning', 'danger', 'info'].includes(severity) ? severity : 'info',
     description: String(description || '').replace(/[\r\n]+/g, ' ').slice(0, 180),
+    details: details && typeof details === 'object' ? {
+      author: String(details.author || '').slice(0, 80),
+      fields: Array.isArray(details.fields) ? details.fields.slice(0, 20).map(item => ({ name: String(item?.name || 'Detail').slice(0, 80), value: String(item?.value || '').slice(0, 1000), inline: Boolean(item?.inline) })) : []
+    } : null,
     at: new Date().toISOString()
   };
   events.push(event);
