@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import fs from 'node:fs';
-import { Client, GatewayIntentBits, Partials, PermissionsBitField, SlashCommandBuilder, EmbedBuilder, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, userMention } from 'discord.js';
+import { Client, GatewayIntentBits, Partials, PermissionsBitField, SlashCommandBuilder, EmbedBuilder, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, userMention, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ThumbnailBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags } from 'discord.js';
 
 const STARTUP_LOG = './startup.log';
 function startupLog(...parts){
@@ -322,21 +322,42 @@ client.on('interactionCreate',async i=>{
     }
 
     if(i.commandName==='config'){
-      const state=value=>value?'🟢':'⚫';
+      const status=value=>value?'🟢':'⚫';
       const icon=i.guild.iconURL({size:256});
-      const embed=new EmbedBuilder()
-        .setTitle('SUM  /  Protection')
-        .setColor(UI.panel)
-        .setDescription(
-          state(cfg.nsfwFilter)+' **NSFW**　'+state(cfg.goreFilter)+' **Gore**\\n'+
-          state(cfg.antiSpam)+' **Anti-spam**　'+state(cfg.antiInvite)+' **Anti-invite**\\n'+
-          '──────────────\\n'+
-          '**Logs**  '+(cfg.auditChannelId?'<#'+cfg.auditChannelId+'>':'Not set')
+      const panel=new ContainerBuilder()
+        .setAccentColor(0xCEB287)
+        .addSectionComponents(
+          new SectionBuilder()
+            .addTextDisplayComponents(
+              new TextDisplayBuilder().setContent('## SUM  /  Protection\n<sub>SERVER CONFIGURATION</sub>')
+            )
+            .setThumbnailAccessory(
+              icon
+                ? new ThumbnailBuilder().setURL(icon).setDescription(i.guild.name+' server icon')
+                : new ThumbnailBuilder().setURL('https://cdn.discordapp.com/embed/avatars/0.png')
+            )
+        )
+        .addSeparatorComponents(
+          new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)
+        )
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            '**CONTENT FILTERS**\n'+
+            status(cfg.nsfwFilter)+'  NSFW     '+status(cfg.goreFilter)+'  Gore\n\n'+
+            '**SERVER PROTECTION**\n'+
+            status(cfg.antiSpam)+'  Anti-spam     '+status(cfg.antiInvite)+'  Anti-invite'
+          )
+        )
+        .addSeparatorComponents(
+          new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small)
+        )
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            '**AUDIT LOGS**\n'+(cfg.auditChannelId?'<#'+cfg.auditChannelId+'>':'Not configured')
+          )
         );
-      if(icon)embed.setThumbnail(icon);
-      return i.reply({embeds:[embed]});
+      return i.reply({components:[panel],flags:MessageFlags.IsComponentsV2});
     }
-
     const user=i.options.getUser('user');
     const target=user?await i.guild.members.fetch(user.id).catch(()=>null):null;
 
