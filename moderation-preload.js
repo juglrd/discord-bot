@@ -9,7 +9,7 @@ const openai = process.env.OPENAI_API_KEY ? new OpenAI({ apiKey: process.env.OPE
 const DATA_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH
   ? (process.env.RAILWAY_VOLUME_MOUNT_PATH.endsWith('/') ? process.env.RAILWAY_VOLUME_MOUNT_PATH.slice(0,-1) : process.env.RAILWAY_VOLUME_MOUNT_PATH) + '/settings.json'
   : './settings.json';
-const DEFAULTS = { prefix: "'", nsfwFilter: true, goreFilter: true, auditChannelId: null, antiInvite: true, antiSpam: true, warnings: {}, channelModes: {}, history: {} };
+const DEFAULTS = { prefix: "'", nsfwFilter: true, goreFilter: true, auditChannelId: null, antiInvite: true, antiSpam: true, privacyProtection: false, privacyScope: 'both', warnings: {}, channelModes: {}, history: {} };
 function spamFingerprint(text=''){return norm(text).replace(/[^a-z0-9\s]/g,'').replace(/\s+/g,' ').trim();}
 const cache = new Map(), userRate = new Map(), spam = new Map(), mentionSpam = new Map(), imageSpam = new Map(), repeatedSpam = new Map(), activeSpam = new Map(), historyRuntime = new Map(), imageFingerprints = new Map(), dashboard = new Map(), queue = [];
 let active = 0;
@@ -114,6 +114,62 @@ async function contentScan(message){
     }
   }catch(e){console.error('[mod] content scan:',e?.message||e);}
 }
+function luhnValid(value){
+  const digits=value.replace(/\D/g,'');
+  if(digits.length<13||digits.length>19)return false;
+  let sum=0,alt=false;
+  for(let i=digits.length-1;i>=0;i--){let n=Number(digits[i]);if(alt){n*=2;if(n>9)n-=9;}sum+=n;alt=!alt;}
+  return sum%10===0;
+}
+function privacyTextReasons(text=''){
+  const reasons=[];
+  if(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(text))reasons.push('email address');
+  const ipv4=/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/;
+  if(ipv4.test(text))reasons.push('IP address');
+  const ipv6=/(?<![\w:])(?:[A-F0-9]{1,4}:){2,7}[A-F0-9]{0,4}(?![\w:])/i;
+  if(ipv6.test(text))reasons.push('IP address');
+  const candidates=text.match(/(?:\d[ -]?){13,19}/g)||[];
+  if(candidates.some(luhnValid))reasons.push('payment card number');
+  return [...new Set(reasons)];
+}
+async function privacyImageReasons(attachments){
+  if(!openai)return [];
+  const images=attachments.filter(a=>(a.contentType&&IMAGE_TYPES.has(a.contentType))||/\.(?:png|jpe?g|webp)(?:\?|$)/i.test(a.url||'')).slice(0,4);
+  const found=new Set();
+  for(const attachment of images){
+    try{
+      const buf=await fetchBuffer(attachment.url),meta=await sharp(buf).metadata();
+      if(!meta.width||!meta.height||meta.width*meta.height>40000000)continue;
+      const image=await sharp(buf).rotate().resize({width:1600,height:1600,fit:'inside',withoutEnlargement:true}).jpeg({quality:82}).toBuffer();
+      const dataUrl='data:image/jpeg;base64,'+image.toString('base64');
+      const response=await api(()=>openai.responses.create({
+        model:'gpt-6-luna',
+        input:[{role:'system',content:'You are a privacy-safety OCR classifier. Inspect visible text in this image and determine only whether it visibly contains a personal email address, a public IPv4 or IPv6 address, or a payment card number. Do not return, quote, transcribe, store, or reveal any detected personal information. Ignore fictional examples, placeholder data, masked card numbers, and clearly synthetic sample values. Return only the requested JSON booleans.'},{role:'user',content:[{type:'input_text',text:'Does this image visibly expose any of the listed personal information?'},{type:'input_image',image_url:dataUrl}]}],
+        text:{format:{type:'json_schema',name:'privacy_image_scan',strict:true,schema:{type:'object',properties:{email:{type:'boolean'},ip:{type:'boolean'},payment_card:{type:'boolean'}},required:['email','ip','payment_card'],additionalProperties:false}}}
+      }));
+      const parsed=JSON.parse(response.output_text||'{}');
+      if(parsed.email)found.add('email address');
+      if(parsed.ip)found.add('IP address');
+      if(parsed.payment_card)found.add('payment card number');
+    }catch(e){console.error('[privacy] image scan failed:',e?.message||e);}
+  }
+  return [...found];
+}
+async function privacyProtectionScan(message){
+  const c=cfg(message.guild.id);
+  if(!c.privacyProtection||channelMode(message.guild.id,message.channel.id)==='off')return false;
+  const scope=c.privacyScope||'both',text=message.content||'',attachments=[...message.attachments.values()],reasons=[];
+  if(scope==='text'||scope==='both')reasons.push(...privacyTextReasons(text));
+  if((scope==='images'||scope==='both')&&attachments.length)reasons.push(...await privacyImageReasons(attachments));
+  if(!reasons.length)return false;
+  const deleted=await message.delete().then(()=>true).catch(()=>false);
+  if(!deleted)return false;
+  addHistory(message.guild.id,message.author.id,{type:'Privacy protection',channelId:message.channel.id,messageId:message.id,details:{reason:reasons.join(', '),contentWithheld:true}});
+  addEvent(message.guild.id,message.channel.id,'Privacy protection');
+  const d=dashboard.get(message.guild.id)||{};d.removed=(d.removed||0)+1;dashboard.set(message.guild.id,d);
+  await log(message.guild,'🔒 Privacy protection: message removed',message.author+' • **Channel:** <#'+message.channel.id+'>\n**Detected:** '+reasons.join(', ')+'\n**Content:** withheld for privacy.',0xed4245);
+  return true;
+}
 function rateLimited(gid,uid){const key=`${gid}:${uid}`,now=Date.now(),x=userRate.get(key)||[];while(x.length&&now-x[0]>USER_WINDOW)x.shift();if(x.length>=USER_LIMIT){userRate.set(key,x);return true;}x.push(now);userRate.set(key,x);return false;}
 async function imageHash(url){try{const buf=await fetchBuffer(url);const raw=await sharp(buf,{animated:false}).resize(17,16,{fit:'fill'}).grayscale().raw().toBuffer();let bits='';for(let y=0;y<16;y++)for(let x=0;x<16;x++)bits+=raw[y*17+x]>raw[y*17+x+1]?'1':'0';return bits;}catch{return null;}}
 function hashSimilarity(a,b){if(!a||!b||a.length!==b.length)return 0;let n=0;for(let i=0;i<a.length;i++)if(a[i]===b[i])n++;return n/a.length;}
@@ -136,6 +192,7 @@ export function installModeration(client){
     const d=dashboard.get(m.guild.id)||{};
     d.scans=(d.scans||0)+1;
     dashboard.set(m.guild.id,d);
+    if(await privacyProtectionScan(m))return;
     if(await activeSpamScan(m))return;
     const imageBlocked=await imageSpamScan(m);
     if(imageBlocked)return;
@@ -147,14 +204,20 @@ export function installModeration(client){
   client.on('messageUpdate',async(oldM,newM)=>{
     if(!newM.inGuild()||newM.author?.bot)return;
     await newM.fetch().catch(()=>{});
+    if(await privacyProtectionScan(newM))return;
     if(newM.content!==oldM.content&&await activeSpamScan(newM))return;
     enqueue(()=>contentScan(newM));
   });
   globalThis.__juglrdModerationInteractionHandler=async i=>{
     if(!i.isChatInputCommand()||!i.inGuild())return;
     if(i.commandName!=='blacklist'&&globalThis.__juglrdCommandGuard?.isBlacklisted(i.guild.id,i.user.id))return i.reply({content:"❌ You are command blacklisted and cannot use this bot's commands.",ephemeral:true}).catch(()=>{});
-    if(i.commandName==='modpanel'||i.commandName==='modstats'||i.commandName==='history'||i.commandName==='why'||i.commandName==='channelmode'){
+    if(i.commandName==='modpanel'||i.commandName==='modstats'||i.commandName==='history'||i.commandName==='why'||i.commandName==='channelmode'||i.commandName==='privacyprotection'){
       if(!mod(i.member))return i.reply({content:'❌ Moderator permission required.',ephemeral:true});
+      if(i.commandName==='privacyprotection'){
+        const c=cfg(i.guild.id),state=i.options.getString('state',true),scope=i.options.getString('scope',true);
+        c.privacyProtection=state==='on';c.privacyScope=scope;save();
+        return i.reply({embeds:[new EmbedBuilder().setTitle('Privacy Protection').setColor(0x25242a).setDescription('Automatic removal of exposed personal information is now **'+(c.privacyProtection?'enabled':'disabled')+'**.').addFields({name:'STATUS',value:c.privacyProtection?'Enabled':'Disabled',inline:true},{name:'SCAN SCOPE',value:scope==='both'?'Text and images':scope==='images'?'Images only':'Text only',inline:true},{name:'DETECTS',value:'Email addresses\nIP addresses\nPayment card numbers'}).setFooter({text:'Detected content is never copied into moderation logs.'})],ephemeral:true});
+      }
       if(i.commandName==='modpanel')return i.reply({embeds:[panelEmbed(i.guild.id)],ephemeral:true});
       if(i.commandName==='modstats')return i.reply({embeds:[statsEmbed(i.guild.id)],ephemeral:true});
       const user=i.options.getUser('user');
