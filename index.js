@@ -325,7 +325,6 @@ function configurePanel(guild,cfg,page='home'){
 }
 const slashCommands=[
  antiNukeCommand(),
- createPlayCommand(),
  new SlashCommandBuilder().setName('help').setDescription('Show moderation commands'),
  new SlashCommandBuilder().setName('ping').setDescription('Test the bot connection'),
  new SlashCommandBuilder().setName('nsfw').setDescription('Toggle NSFW filter').addStringOption(o=>o.setName('state').setDescription('on/off').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})),
