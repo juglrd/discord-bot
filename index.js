@@ -285,6 +285,59 @@ function skullboardEmbed(guild,viewerId){
     .setColor(UI.panel)
     ;
 }
+async function renderSkullLeaderboardCard(guild,viewerId){
+  const cfg=getConfig(guild.id);
+  const rankings=Object.entries(cfg.skulls||{})
+    .map(([uid,total])=>({uid,total:Number(total)||0}))
+    .filter(x=>Number.isFinite(x.total)&&x.total>0)
+    .sort((a,b)=>b.total-a.total||a.uid.localeCompare(b.uid))
+    .slice(0,10);
+  const width=1200,height=900;
+  const fmt=n=>Number(n||0).toLocaleString('en-US');
+  const viewerRank=Object.entries(cfg.skulls||{}).map(([uid,total])=>({uid,total:Number(total)||0})).filter(x=>x.total>0).sort((a,b)=>b.total-a.total||a.uid.localeCompare(b.uid)).findIndex(x=>x.uid===viewerId)+1;
+  const rows=[];
+  for(let index=0;index<rankings.length;index++){
+    const entry=rankings[index];
+    let member=guild.members.cache.get(entry.uid)||null;
+    if(!member)member=await guild.members.fetch(entry.uid).catch(()=>null);
+    let user=member?.user||await client.users.fetch(entry.uid).catch(()=>null);
+    const name=svgEscape(member?.displayName||user?.globalName||user?.username||('User '+entry.uid.slice(-4)));
+    let avatar='';
+    if(user){
+      try{
+        const response=await fetch(user.displayAvatarURL({extension:'png',size:96}));
+        if(response.ok)avatar=Buffer.from(await response.arrayBuffer()).toString('base64');
+      }catch{}
+    }
+    const y=194+index*65;
+    const medal=index===0?'#1':index===1?'#2':index===2?'#3':'#'+(index+1);
+    rows.push(`
+      <rect x="64" y="${y-42}" width="1072" height="56" rx="14" fill="${index===0?'#242932':'#171A1F'}" stroke="${index===0?'#626B78':'#30343A'}" stroke-width="1.5"/>
+      <circle cx="112" cy="${y-14}" r="20" fill="#30343A"/>
+      ${vectorText(medal,112,y-8,16,'#F5F5F5','middle',0,'bold',42)}
+      ${avatar?`<clipPath id="avatar${index}"><circle cx="174" cy="${y-14}" r="22"/></clipPath><image href="data:image/png;base64,${avatar}" x="152" y="${y-36}" width="44" height="44" clip-path="url(#avatar${index})"/>`:`<circle cx="174" cy="${y-14}" r="22" fill="#30343A"/>`}
+      ${vectorText(name,214,y-7,22,'#F5F5F5','start',0,'medium',610)}
+      ${vectorText(fmt(entry.total)+' SKULLS',1098,y-7,19,'#C8CDD4','end',0,'bold',240)}
+    `);
+  }
+  const empty=rankings.length===0?vectorText('No skulls have been earned yet.',600,430,27,'#92979F','middle',0,'medium',900):'';
+  const footer=viewerRank>0?'YOUR POSITION  #'+viewerRank:'YOUR POSITION  UNRANKED';
+  const svg=`<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#08090B"/><stop offset="1" stop-color="#171B21"/></linearGradient><linearGradient id="line" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#737D8B"/><stop offset="1" stop-color="#E5E8EC"/></linearGradient></defs>
+    <rect width="1200" height="900" rx="28" fill="url(#bg)"/>
+    <rect x="2" y="2" width="1196" height="896" rx="26" fill="none" stroke="#30343A" stroke-width="2"/>
+    ${vectorText('SKULL LEADERBOARD',64,94,38,'#F5F5F5','start',1,'bold',800)}
+    ${vectorText('TOP 10  /  '+svgEscape(guild.name.toUpperCase()),66,135,16,'#92979F','start',1.5,'medium',900)}
+    <rect x="64" y="154" width="1072" height="3" rx="1.5" fill="url(#line)"/>
+    ${rows.join('')}
+    ${empty}
+    <path d="M64 838H1136" stroke="#30343A" stroke-width="2"/>
+    ${vectorText(footer,64,872,16,'#92979F','start',1.2,'medium',650)}
+    ${vectorText('CHUG  •  SKULLS',1136,872,16,'#92979F','end',1.2,'medium',500)}
+  </svg>`;
+  return sharp(Buffer.from(svg)).png().toBuffer();
+}
+
 async function interactionLog(interaction,name,result='used'){
   const text=['**User:** '+interaction.user+' ('+interaction.user.id+')','**Channel:** <#'+interaction.channelId+'>','**Command:** /'+name,'**Result:** '+result].join('\n');
   await sendAuditLog(interaction.guild,commandEmbed('📋 Command used',text,0x5865f2));
@@ -876,6 +929,12 @@ client.on('interactionCreate',async i=>{
     if(!handledCommands.has(i.commandName))return i.reply({embeds:[serverEmbed(i.guild,'❌ Command unavailable','Unrecognized slash command.',0xed4245)],ephemeral:true}).catch(()=>{});
     interactionLog(i,i.commandName).catch(()=>{});
 
+
+    if(i.commandName==='skulltop'){
+      await i.deferReply();
+      const png=await renderSkullLeaderboardCard(i.guild,i.user.id);
+      return i.editReply({files:[new AttachmentBuilder(png,{name:'skull-leaderboard.png'})],allowedMentions:{parse:[]}});
+    }
 
     if(i.commandName==='skullfarm'){const sub=i.options.getSubcommand();if(sub==='abort'){const b=Object.values(cfg.skullBattles||{}).find(x=>x.status==='active'&&x.threadId===i.channelId);if(!b||![b.challengerId,b.challengedId].includes(i.user.id))return i.reply({content:'You are not in an active farming session in this thread.',ephemeral:true});await i.deferReply({ephemeral:true});await finishSkullBattle(i.guild,b.id,i.user.id);return i.editReply('You forfeited the farming session. Your opponent wins.');}const target=i.options.getUser('user',true);if(target.bot||target.id===i.user.id)return i.reply({content:'Choose another human member.',ephemeral:true});if(!await i.guild.members.fetch(target.id).catch(()=>null))return i.reply({content:'That user must be a member of this server.',ephemeral:true});const active=Object.values(cfg.skullBattles||{}).find(b=>(b.status==='active'||(b.status==='pending'&&Date.now()-b.createdAt<300000))&&([b.challengerId,b.challengedId].includes(i.user.id)||[b.challengerId,b.challengedId].includes(target.id)));if(active)return i.reply({content:'You or that member already has a pending or active farming session.',ephemeral:true});if(!i.channel?.threads)return i.reply({content:'Use this command in a text channel that supports threads.',ephemeral:true});const id=i.id;cfg.skullBattles??={};cfg.skullBattles[id]={id,status:'pending',challengerId:i.user.id,challengedId:target.id,challengerName:i.user.username,challengedName:target.username,createdAt:Date.now(),scores:{}};const msg=await i.channel.send({embeds:[new EmbedBuilder().setColor(UI.panel).setTitle('💀 Skull farming challenge').setDescription('<@'+i.user.id+'> challenged <@'+target.id+'> to a **15-minute farming session**.\n\nAccept to open the farming thread. Earn skull reactions on your own messages; whoever earns the most wins.').setFooter({text:'Challenge expires in 5 minutes.'})],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('skfarm:accept:'+id).setLabel('Accept').setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId('skfarm:decline:'+id).setLabel('Decline').setStyle(ButtonStyle.Secondary))],allowedMentions:{users:[i.user.id,target.id]}});cfg.skullBattles[id].challengeMessageId=msg.id;saveData();return i.reply({content:'Farming challenge sent to '+target+'.',ephemeral:true});}
 if(i.commandName==='skulls'){const target=i.options.getUser('user')||i.user;if(target.bot)return i.reply({content:'Bot accounts do not have skull profiles.',ephemeral:true});const count=getSkulls(i.guild.id,target.id),p=skullProgress(count),rankings=Object.entries(cfg.skulls||{}).map(([uid,total])=>({uid,total:Number(total)||0})).filter(x=>x.total>0).sort((a,b)=>b.total-a.total||a.uid.localeCompare(b.uid)),idx=rankings.findIndex(x=>x.uid===target.id),member=await i.guild.members.fetch(target.id).catch(()=>null),png=await renderSkullCard({user:target,skulls:count,xp:p.xp,level:p.level,rank:p.rank,progress:p.progress,nextLevelXp:p.nextThreshold===null?null:p.nextThreshold-p.xp,bestMessage:Number(cfg.skullBestMessage?.[target.id]||0),serverRank:idx>=0?'#'+(idx+1):'Unranked',booster:!!member?.premiumSinceTimestamp});return i.reply({files:[new AttachmentBuilder(png,{name:'skulls.png'})],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('skulls:page:'+i.user.id+':'+target.id).setLabel('Next page').setStyle(ButtonStyle.Secondary))]});}
