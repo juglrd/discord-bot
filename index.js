@@ -65,7 +65,8 @@ const commandGuard = globalThis.__juglrdCommandGuard ??= {
     return top.length>0 && member.roles.cache.some(r=>top.includes(r.id));
   }
 };
-function commandEmbed(title,description,color=0x5865f2){ return new EmbedBuilder().setTitle(title).setDescription(description).setColor(color).setTimestamp(); }
+const UI={panel:0x25242a};
+function commandEmbed(title,description,color=UI.panel){ return new EmbedBuilder().setTitle(title).setDescription(description).setColor(UI.panel).setFooter({text:'SUM • SERVER TOOLS'}).setTimestamp(); }
 function warningEmbed(target,reason,moderator){
   const safeReason=String(reason||'No reason provided').replace(/\r?\n/g,' ').replace(/`/g,'ˋ').slice(0,800);
   return new EmbedBuilder()
@@ -119,10 +120,10 @@ function skullboardEmbed(guild,viewerId){
     ?'Your Position: #'+position+' ('+fmt(raw[position-1].count)+' skull'+(raw[position-1].count===1?'':'s')+')'
     :'Your Position: **Unranked**';
   return new EmbedBuilder()
-    .setTitle('💀 Skull Leaderboard')
-    .setDescription('Users with the most skulls received on their messages.\n\n'+lines.join('\n'))
-    .setColor(0x2b2d31)
-    .setFooter({text:posText});
+    .setTitle('Skull leaderboard')
+    .setDescription('**SERVER RANKINGS**\n'+lines.join('\n')+'\n\n━━━━━━━━━━━━━━━━━━━━\n'+posText)
+    .setColor(UI.panel)
+    .setFooter({text:'SUM • SKULL SYSTEM  /  TOP 15'});
 }
 async function commandLog(message,name,args,result='used'){
   const cfg=getConfig(message.guild.id);
@@ -170,7 +171,7 @@ async function executeCommand(message,name,args){
   if(name==='prefix'){ const next=args[0]; if(!next||next.length>3||/\s/.test(next)||next.startsWith('/')) return message.reply({embeds:[commandEmbed('⚙️ Prefix','Usage: `'+prefix+'prefix <1-3 non-space characters>`',0xed4245)]}); cfg.prefix=next; saveData(); return message.reply({embeds:[commandEmbed('⚙️ Prefix changed','Prefix is now `'+next+'`. Use `'+next+'help` for commands.',0x57f287)]}); }
   if(['nsfw','gore','antiinvite','antispam'].includes(name)){ const value=args[0]?.toLowerCase(); if(!['on','off'].includes(value)) return message.reply({embeds:[commandEmbed('⚙️ Invalid option','Usage: `'+prefix+name+' on/off`',0xed4245)]}); const key=name==='nsfw'?'nsfwFilter':name==='gore'?'goreFilter':name==='antiinvite'?'antiInvite':'antiSpam'; cfg[key]=value==='on'; saveData(); return message.reply({embeds:[commandEmbed('🛡️ Filter updated',`**${name.toUpperCase()}** is now **${value}**.`,0x57f287)]}); }
   if(name==='setlogs'){ const ch=message.mentions.channels.first(); if(!ch||ch.type!==ChannelType.GuildText)return message.reply({embeds:[commandEmbed('📋 Audit logs','Usage: `'+prefix+'setlogs #channel`',0xed4245)]}); cfg.auditChannelId=ch.id; saveData(); return message.reply({embeds:[commandEmbed('📋 Audit logs enabled',`Commands and moderation events will be logged to ${ch}.`,0x57f287)]}); }
-  if(name==='config') return message.reply({embeds:[new EmbedBuilder().setTitle('🛡️ Server protection').setColor(0x5865f2).setTimestamp().addFields({name:'Prefix',value:`\`${prefix}\``,inline:true},{name:'NSFW',value:cfg.nsfwFilter?'🟢 On':'🔴 Off',inline:true},{name:'Gore',value:cfg.goreFilter?'🟢 On':'🔴 Off',inline:true},{name:'Anti-spam/flood',value:cfg.antiSpam?'🟢 On':'🔴 Off',inline:true},{name:'Anti-invite',value:cfg.antiInvite?'🟢 On':'🔴 Off',inline:true})]});
+  if(name==='config') return message.reply({embeds:[new EmbedBuilder().setTitle('Server protection').setColor(UI.panel).setFooter({text:'SUM • SERVER SETTINGS'}).setTimestamp().addFields({name:'Prefix',value:`\`${prefix}\``,inline:true},{name:'NSFW',value:cfg.nsfwFilter?'🟢 On':'🔴 Off',inline:true},{name:'Gore',value:cfg.goreFilter?'🟢 On':'🔴 Off',inline:true},{name:'Anti-spam/flood',value:cfg.antiSpam?'🟢 On':'🔴 Off',inline:true},{name:'Anti-invite',value:cfg.antiInvite?'🟢 On':'🔴 Off',inline:true})]});
   const target=message.mentions.members.first();
   if(['warn','warnings','clearwarnings','timeout','kick','ban'].includes(name)&&!target)return message.reply({embeds:[commandEmbed('❌ Missing member','Mention a member. Example: `'+prefix+name+' @user`',0xed4245)]});
   if(name==='warn'){const reason=args.slice(1).join(' ')||'No reason provided';cfg.warnings[target.id]??=[];cfg.warnings[target.id].push({reason,moderator:message.author.id,at:new Date().toISOString()});saveData();return message.reply({embeds:[warningEmbed(target,reason,message.author)]});}
@@ -307,7 +308,7 @@ client.on('interactionCreate',async i=>{
       const target=i.options.getUser('user',true),amount=i.options.getInteger('amount',true);
       if(target.bot)return i.reply({content:'❌ Bot accounts cannot have skulls.',ephemeral:true});
       const total=changeSkulls(i.guild.id,target.id,amount);
-      const embed=new EmbedBuilder().setTitle('💀 Skulls added').setColor(0x57f287).setDescription('<@'+target.id+'> received **'+amount+'** skull'+(amount===1?'':'s')+'.').addFields({name:'New total',value:'**'+total+'** 💀',inline:true}).setThumbnail(target.displayAvatarURL({size:128})).setTimestamp();
+      const embed=new EmbedBuilder().setAuthor({name:target.user.username,iconURL:target.displayAvatarURL({size:128})}).setTitle('Skulls added').setColor(UI.panel).setDescription('<@'+target.id+'> received **'+amount.toLocaleString()+'** skull'+(amount===1?'':'s')+'.').addFields({name:'NEW TOTAL',value:'**'+total.toLocaleString()+'**  💀',inline:true}).setFooter({text:'SUM • SKULL SYSTEM'}).setTimestamp();
       return i.reply({embeds:[embed],allowedMentions:{users:[target.id]}});
     }
 
@@ -316,7 +317,7 @@ client.on('interactionCreate',async i=>{
       const target=i.options.getUser('user',true),amount=i.options.getInteger('amount',true);
       if(target.bot)return i.reply({content:'❌ Bot accounts cannot have skulls.',ephemeral:true});
       const before=getSkulls(i.guild.id,target.id),total=changeSkulls(i.guild.id,target.id,-amount),removed=before-total;
-      const embed=new EmbedBuilder().setTitle('💀 Skulls removed').setColor(0xed4245).setDescription('<@'+target.id+'> lost **'+removed+'** skull'+(removed===1?'':'s')+'.').addFields({name:'New total',value:'**'+total+'** 💀',inline:true}).setThumbnail(target.displayAvatarURL({size:128})).setTimestamp();
+      const embed=new EmbedBuilder().setAuthor({name:target.user.username,iconURL:target.user.displayAvatarURL({size:128})}).setTitle('Skulls removed').setColor(UI.panel).setDescription('<@'+target.id+'> lost **'+removed.toLocaleString()+'** skull'+(removed===1?'':'s')+'.').addFields({name:'NEW TOTAL',value:'**'+total.toLocaleString()+'**  💀',inline:true}).setFooter({text:'SUM • SKULL SYSTEM'}).setTimestamp();
       return i.reply({embeds:[embed],allowedMentions:{users:[target.id]}});
     }
 
@@ -428,7 +429,7 @@ client.on('interactionCreate',async i=>{
         const status=s.status==='removed'?'Removed':'Expired';
         return '**'+(n+1)+'.** <t:'+ts+':d> • **'+status+'**\\n> '+s.reason+'\\n> Issued by <@'+s.moderatorId+'>';
       });
-      return i.reply({embeds:[new EmbedBuilder().setTitle('📜 Past Strikes').setColor(0x2b2d31).setDescription('Strike history for '+target+'\\n\\n'+lines.join('\\n\\n')).setFooter({text:'Showing up to 15 past strikes'})],ephemeral:true,allowedMentions:{users:[]}}); 
+      return i.reply({embeds:[new EmbedBuilder().setTitle('Past strikes').setColor(UI.panel).setFooter({text:'SUM • STAFF MODERATION'}).setDescription('Strike history for '+target+'\\n\\n'+lines.join('\\n\\n')).setFooter({text:'Showing up to 15 past strikes'})],ephemeral:true,allowedMentions:{users:[]}}); 
     }
 
     if(i.commandName==='strike'){
