@@ -48,7 +48,8 @@ function loadData(){
 }
 const data = globalThis.__juglrdBotSettings ??= loadData();
 function saveData(){ try { fs.writeFileSync(DATA_FILE, JSON.stringify(data,null,2)); } catch(e) { console.error('Could not save settings:', e.message); } }
-function getConfig(guildId){ if(!data[guildId]) data[guildId]=structuredClone(DEFAULTS); data[guildId]={...DEFAULTS,...data[guildId],warnings:data[guildId].warnings||{},strikes:data[guildId].strikes&&typeof data[guildId].strikes==='object'?data[guildId].strikes:{},commandBlacklist:data[guildId].commandBlacklist&&typeof data[guildId].commandBlacklist==='object'?data[guildId].commandBlacklist:{},skulls:data[guildId].skulls&&typeof data[guildId].skulls==='object'?data[guildId].skulls:{},skullReactionAwards:data[guildId].skullReactionAwards&&typeof data[guildId].skullReactionAwards==='object'?data[guildId].skullReactionAwards:{}}; delete data[guildId].prefix; return data[guildId]; }
+function getConfig(guildId){ if(!data[guildId]) data[guildId]=structuredClone(DEFAULTS); data[guildId]={...DEFAULTS,...data[guildId],warnings:data[guildId].warnings||{},strikes:data[guildId].strikes&&typeof data[guildId].strikes==='object'?data[guildId].strikes:{},commandBlacklist:data[guildId].commandBlacklist&&typeof data[guildId].commandBlacklist==='object'?data[guildId].commandBlacklist:{},skulls:data[guildId].skulls&&typeof data[guildId].skulls==='object'?data[guildId].skulls:{},skullReactionAwards:data[guildId].skullReactionAwards&&typeof data[guildId].skullReactionAwards==='object'?data[guildId].skullReactionAwards:{},history:data[guildId].history&&typeof data[guildId].history==='object'?data[guildId].history:{},modActions:Array.isArray(data[guildId].modActions)?data[guildId].modActions:[]}; delete data[guildId].prefix; return data[guildId]; }
+function recordModerationCase(guildId,moderatorId,targetId,action,reason,channelId){const c=getConfig(guildId),entry={type:action,action,moderatorId,channelId,details:{reason:String(reason||'No reason provided').slice(0,500)},at:new Date().toISOString()};c.history[targetId]??=[];c.history[targetId].push(entry);c.history[targetId]=c.history[targetId].slice(-100);c.modActions.push({moderatorId,targetId,action,at:entry.at});c.modActions=c.modActions.slice(-500);saveData();}
 function isMod(member){ return !!(member?.permissions.has(PermissionsBitField.Flags.ManageGuild)||member?.permissions.has(PermissionsBitField.Flags.ManageMessages)||member?.permissions.has(PermissionsBitField.Flags.Administrator)); }
 function canBan(member){ return !!member?.permissions.has(PermissionsBitField.Flags.BanMembers); }
 function canManageServer(member){ return !!member?.permissions.has(PermissionsBitField.Flags.ManageGuild); }
@@ -718,6 +719,7 @@ client.on('interactionCreate',async i=>{
       const reason=i.options.getString('reason')||'No reason provided';
       cfg.warnings[target.id]??=[];
       cfg.warnings[target.id].push({reason,moderator:i.user.id,at:new Date().toISOString()});
+      recordModerationCase(i.guild.id,i.user.id,target.id,'Warning',reason,i.channel.id);
       saveData();
       return i.reply({embeds:[warningEmbed(target,reason,i.user)]});
     }
@@ -741,16 +743,21 @@ client.on('interactionCreate',async i=>{
       const actual=Math.min(ms,28*86400000);
       const reason=i.options.getString('reason')||'No reason provided';
       await target.timeout(actual,reason);
+      recordModerationCase(i.guild.id,i.user.id,target.id,'Timeout',reason,i.channel.id);
       return i.reply({embeds:[memberEmbed(target,'⏱️ Member timed out','Timed out '+target+' for '+formatDuration(actual)+'.',0x57f287)]});
     }
 
     if(i.commandName==='kick'){
-      await target.kick(i.options.getString('reason')||'No reason provided');
+      const reason=i.options.getString('reason')||'No reason provided';
+      await target.kick(reason);
+      recordModerationCase(i.guild.id,i.user.id,target.id,'Kick',reason,i.channel.id);
       return i.reply({embeds:[memberEmbed(target,'👢 Member kicked','Kicked '+target.user.tag+'.',0x57f287)]});
     }
 
     if(i.commandName==='ban'){
-      await target.ban({reason:i.options.getString('reason')||'No reason provided'});
+      const reason=i.options.getString('reason')||'No reason provided';
+      await target.ban({reason});
+      recordModerationCase(i.guild.id,i.user.id,target.id,'Ban',reason,i.channel.id);
       return i.reply({embeds:[memberEmbed(target,'🔨 Member banned','Banned '+target.user.tag+'.',0xed4245)]});
     }
 
