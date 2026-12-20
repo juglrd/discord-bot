@@ -4,6 +4,7 @@ import { Client, PermissionsBitField, SlashCommandBuilder, EmbedBuilder } from '
 import OpenAI from 'openai';
 import gifFrames from 'gif-frames';
 import sharp from 'sharp';
+import { sendAuditLog } from './audit-logs.js';
 
 const openai = process.env.OPENAI_API_KEY ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 0 }) : null;
 const DATA_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH
@@ -39,7 +40,9 @@ function mod(member){return !!(member?.permissions.has(PermissionsBitField.Flags
 function norm(s=''){return s.normalize('NFKC').toLowerCase().replace(/[\u200B-\u200D\uFEFF]/g,'').replace(/[@4]/g,'a').replace(/3/g,'e').replace(/[1!]/g,'i').replace(/0/g,'o').replace(/5/g,'s').replace(/7/g,'t').replace(/\s+/g,' ').trim();}
 function preview(s=''){return String(s).slice(0,700).replace(/`/g,'ˋ');}
 function attachmentSummary(attachments=[]){return attachments.length?attachments.slice(0,8).map(a=>`\`${a.name||'attachment'}\` (${a.contentType||'unknown'})`).join(', '):'[none]';}
-async function log(g,title,body,color=0x5865f2){const c=cfg(g.id);if(!c.auditChannelId)return;const ch=g.channels.cache.get(c.auditChannelId);if(!ch?.isTextBased())return;await ch.send({embeds:[new EmbedBuilder().setTitle(title).setDescription(body.slice(0,3900)).setColor(color).setTimestamp()]}).catch(()=>{});}
+async function log(g,title,body,color=0x5865f2){
+  await sendAuditLog(g,new EmbedBuilder().setTitle(title).setDescription(body.slice(0,3900)).setColor(color).setTimestamp());
+}
 function cached(k){const x=cache.get(k);if(!x||Date.now()-x.time>30000){cache.delete(k);return null;}return x.result;}
 function put(k,result){cache.set(k,{result,time:Date.now()});if(cache.size>500)cache.delete(cache.keys().next().value);}
 async function api(fn){for(let i=0;i<3;i++){try{return await fn();}catch(e){if(e?.status!==429)throw e;await new Promise(r=>setTimeout(r,Math.min(8000,1000*(i+1))));}}throw new Error('moderation API rate limited');}
