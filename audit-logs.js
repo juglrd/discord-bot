@@ -73,11 +73,7 @@ export async function sendAuditLog(guild, embed) {
       return false;
     }
   }
-  // Compatibility for servers configured before webhook logging was introduced.
-  const channel = await guild.channels.fetch(cfg.auditChannelId).catch(() => null);
-  if (!channel?.isTextBased()) return false;
-  await channel.send({ embeds: [embed], allowedMentions: { parse: [] } }).catch(() => {});
-  return true;
+  return false;
 }
 
 function eventEmbed(title, description, color=0x747f8d) {
@@ -206,6 +202,21 @@ export function installAdvancedAuditLogs(client) {
     if (oldChannel.rateLimitPerUser !== newChannel.rateLimitPerUser) changes.push('**Slowmode:** ' + (oldChannel.rateLimitPerUser || 0) + 's → ' + (newChannel.rateLimitPerUser || 0) + 's');
     if (changes.length) sendAuditLog(newChannel.guild, eventEmbed('Channel updated', '**Channel:** <#' + newChannel.id + '>\n' + changes.join('\n'), 0xe5b85c)).catch(() => {});
   });
+
+  for (const guild of client.guilds.cache.values()) {
+    const cfg = settings(guild);
+    if (cfg?.auditChannelId && !cfg.auditWebhook) {
+      const channel = await guild.channels.fetch(cfg.auditChannelId).catch(() => null);
+      if (channel?.isTextBased()) {
+        try {
+          await configureAuditWebhook(guild, channel);
+          console.log('[audit] migrated existing log channel to webhook:', guild.id);
+        } catch (error) {
+          console.warn('[audit] could not migrate existing log channel:', guild.id, error?.message || error);
+        }
+      }
+    }
+  }
 
   console.log('[audit] advanced webhook logs installed');
 }
