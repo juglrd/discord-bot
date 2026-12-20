@@ -127,7 +127,19 @@ export async function installAdvancedAuditLogs(client) {
   client.on('messageUpdate', async (oldMessage, newMessage) => {
     try {
       if (newMessage.partial) await newMessage.fetch().catch(() => null);
-      if (!newMessage.guild || newMessage.author?.bot || (oldMessage.partial && !oldMessage.content) || oldMessage.content === newMessage.content) return;
+      if (!newMessage.guild || newMessage.author?.bot || (oldMessage.partial && !oldMessage.content)) return;
+      const contentChanged = oldMessage.content !== newMessage.content;
+      const pinChanged = oldMessage.pinned !== newMessage.pinned;
+      if (!contentChanged && !pinChanged) return;
+      if (pinChanged && !contentChanged) {
+        await emit(newMessage.guild, { title: newMessage.pinned ? 'Message pinned' : 'Message unpinned',
+          color: newMessage.pinned ? C.success : C.warning, author: 'MESSAGE EVENT',
+          description: newMessage.pinned ? 'A message was pinned in a channel.' : 'A pinned message was removed.',
+          fields: [field('Author', userLabel(newMessage.author), true), field('Channel', channelLabel(newMessage.channel), true),
+            field('Message', '[Jump to message](https://discord.com/channels/' + newMessage.guild.id + '/' + newMessage.channelId + '/' + newMessage.id + ')')]
+        });
+        return;
+      }
       await emit(newMessage.guild, { title: 'Message edited', color: C.warning, author: 'MESSAGE EVENT', description: 'A member edited a message.', fields: [
         field('Author', userLabel(newMessage.author), true), field('Channel', channelLabel(newMessage.channel), true),
         field('Edited message', '[Jump to message](https://discord.com/channels/' + newMessage.guild.id + '/' + newMessage.channelId + '/' + newMessage.id + ')', true),
@@ -265,6 +277,28 @@ export async function installAdvancedAuditLogs(client) {
       await emit(newChannel.guild, { title: 'Channel updated', color: C.warning, author: 'CHANNEL EVENT', description: 'A channel setting changed.',
         fields: [field('Channel', channelLabel(newChannel)), ...actorFields(actor), ...changes]});
     } catch (e) { console.error('[audit] channelUpdate:', e?.message || e); }
+  });
+
+  client.on('threadCreate', async thread => {
+    try {
+      const actor = await findExecutor(thread.guild, AuditLogEvent.ThreadCreate, thread.id);
+      await emit(thread.guild, { title: 'Thread created', color: C.success, author: 'THREAD EVENT',
+        description: 'A new thread was created.', fields: [
+          field('Thread', channelLabel(thread)), field('Parent channel', thread.parent ? channelLabel(thread.parent) : 'Unknown', true),
+          field('Created by', userLabel(thread.ownerId ? await thread.guild.client.users.fetch(thread.ownerId).catch(() => null) : null), true),
+          ...actorFields(actor)
+        ]});
+    } catch (e) { console.error('[audit] threadCreate:', e?.message || e); }
+  });
+  client.on('threadDelete', async thread => {
+    try {
+      const actor = await findExecutor(thread.guild, AuditLogEvent.ThreadDelete, thread.id);
+      await emit(thread.guild, { title: 'Thread deleted', color: C.danger, author: 'THREAD EVENT',
+        description: 'A thread was deleted or archived permanently.', fields: [
+          field('Thread', thread.name + ' (' + thread.id + ')'), field('Parent channel', thread.parent ? channelLabel(thread.parent) : 'Unknown', true),
+          ...actorFields(actor)
+        ]});
+    } catch (e) { console.error('[audit] threadDelete:', e?.message || e); }
   });
 
   for (const guild of client.guilds.cache.values()) {
