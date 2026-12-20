@@ -440,18 +440,31 @@ client.on('interactionCreate',async i=>{
   const cfg=getConfig(i.guild.id);
   const filterCommands=['nsfw','gore','setlogs','config','antiinvite','antispam'];
   const moderationCommands=['warn','warnings','clearwarnings','timeout','kick','ban','lock','unlock','slowmode'];
-  const advancedCommands=['modpanel','modstats','history','why','channelmode','privacyprotection'];
+  const advancedCommands=['modpanel','modstats','history','cases','why','channelmode','privacyprotection'];
   if(advancedCommands.includes(i.commandName)){
     const handler=globalThis.__juglrdModerationInteractionHandler;
     if(typeof handler==='function')return handler(i);
     return i.reply({content:'❌ Moderation systems are still loading. Please try again in a moment.',ephemeral:true}).catch(()=>{});
   }
-  const handledCommands=new Set(['help','config','strike','strikesetup','removestrike','paststrikes','skulls','skullboard','addskulls','removeskulls','blacklist','antinuke',...filterCommands,...moderationCommands]);
+  const handledCommands=new Set(['help','config','userinfo','serverinfo','avatar','banner','roleinfo','poll','confess','purge','strike','strikesetup','removestrike','paststrikes','skulls','skullboard','addskulls','removeskulls','blacklist','antinuke',...filterCommands,...moderationCommands]);
   const replyError=async e=>{
     console.error('Interaction failed:',e?.stack||e?.message||e);
     if(!i.replied&&!i.deferred)await i.reply({embeds:[serverEmbed(i.guild,'❌ Error','Something went wrong.',0xed4245)],ephemeral:true}).catch(()=>{});
   };
   try{
+    if(i.isButton()&&i.customId==='confess:delete'){
+      if(!i.memberPermissions?.has(PermissionsBitField.Flags.ManageMessages))return i.reply({content:'You need Manage Messages to remove a confession.',ephemeral:true});
+      await i.message.delete().catch(()=>{});return i.reply({content:'Confession removed.',ephemeral:true}).catch(()=>{});
+    }
+    if(i.isButton()&&i.customId.startsWith('poll:')){
+      const [,pollId,indexText]=i.customId.split(':'),poll=globalThis.__chugPolls?.get(pollId),index=Number(indexText);
+      if(!poll||poll.messageId!==i.message.id)return i.reply({content:'This poll is no longer active.',ephemeral:true});
+      if(poll.voters.has(i.user.id))return i.reply({content:'You have already voted in this poll.',ephemeral:true});
+      if(!Number.isInteger(index)||index<0||index>=poll.choices.length)return i.reply({content:'Invalid poll option.',ephemeral:true});
+      poll.voters.add(i.user.id);poll.counts[index]++;
+      const embed=new EmbedBuilder().setColor(UI.panel).setTitle('📊 '+poll.question).setDescription(poll.choices.map((x,n)=>'**'+(n+1)+'.** '+x+' — **'+poll.counts[n]+' vote'+(poll.counts[n]===1?'':'s')+'**').join('\n')).setFooter({text:'One vote per person · '+poll.voters.size+' total voters'});
+      await i.update({embeds:[embed]});return;
+    }
     if((i.isButton()||i.isChannelSelectMenu())&&i.customId.startsWith('cfg:')){
       if(!canManageServer(i.member))return i.reply({content:'You need **Manage Server** to change these settings.',ephemeral:true});
       const cfg=getConfig(i.guild.id);
@@ -497,6 +510,73 @@ client.on('interactionCreate',async i=>{
     }
     if(!i.isChatInputCommand())return;
     if(i.commandName==='antinuke')return handleAntiNukeCommand(i);
+    if(i.commandName==='userinfo'||i.commandName==='serverinfo'||i.commandName==='avatar'||i.commandName==='banner'||i.commandName==='roleinfo'){
+      const targetUser=i.options.getUser('user')||i.user;
+      if(i.commandName==='avatar')return i.reply({embeds:[new EmbedBuilder().setColor(UI.panel).setTitle(targetUser.username+' · Avatar').setImage(targetUser.displayAvatarURL({size:1024,extension:'png'})).setURL(targetUser.displayAvatarURL({size:4096,extension:'png'}))]});
+      if(i.commandName==='banner'){
+        const fetched=await client.users.fetch(targetUser.id,{force:true}).catch(()=>targetUser);
+        const banner=fetched.bannerURL?.({size:1024,extension:'png'});
+        if(!banner)return i.reply({content:'That user does not have a Discord banner set.',ephemeral:true});
+        return i.reply({embeds:[new EmbedBuilder().setColor(UI.panel).setTitle(fetched.username+' · Banner').setImage(banner)]});
+      }
+      if(i.commandName==='userinfo'){
+        const member=await i.guild.members.fetch(targetUser.id).catch(()=>null);
+        const roles=member?[...member.roles.cache.values()].filter(r=>r.id!==i.guild.id).sort((x,y)=>y.position-x.position):[];
+        const perms=member?member.permissions.toArray().map(p=>p.replace(/([A-Z])/g,' $1').trim()).slice(0,18):[];
+        const embed=new EmbedBuilder().setColor(UI.panel).setAuthor({name:targetUser.tag||targetUser.username,iconURL:targetUser.displayAvatarURL({size:128})}).setTitle('User information').setThumbnail(targetUser.displayAvatarURL({size:512})).addFields(
+          {name:'USER ID',value:'`'+targetUser.id+'`',inline:true},{name:'ACCOUNT CREATED',value:'<t:'+Math.floor(targetUser.createdTimestamp/1000)+':F>',inline:true},
+          {name:'SERVER JOINED',value:member?.joinedTimestamp?'<t:'+Math.floor(member.joinedTimestamp/1000)+':F>':'Not in this server',inline:true},
+          {name:'NICKNAME',value:member?.nickname||'None',inline:true},{name:'BOOSTING',value:member?.premiumSinceTimestamp?'<t:'+Math.floor(member.premiumSinceTimestamp/1000)+':R>':'No',inline:true},
+          {name:'ROLES ('+roles.length+')',value:roles.length?roles.slice(0,15).map(r=>'<@&'+r.id+'>').join(', '):'None'},
+          {name:'KEY PERMISSIONS',value:perms.length?perms.join(', ').slice(0,1000):'None'}).setFooter({text:'Roles shown are limited to the first 15.'});
+        return i.reply({embeds:[embed],allowedMentions:{parse:[]}});
+      }
+      if(i.commandName==='serverinfo'){
+        const g=i.guild,channels=g.channels.cache,roles=g.roles.cache;
+        const textCount=channels.filter(c=>c.type===ChannelType.GuildText||c.type===ChannelType.GuildAnnouncement).size;
+        const voiceCount=channels.filter(c=>c.type===ChannelType.GuildVoice||c.type===ChannelType.GuildStageVoice).size;
+        const embed=new EmbedBuilder().setColor(UI.panel).setTitle(g.name+' · Server information').setThumbnail(g.iconURL({size:512})).addFields(
+          {name:'MEMBERS',value:g.memberCount.toLocaleString(),inline:true},{name:'BOOSTS',value:String(g.premiumSubscriptionCount||0),inline:true},{name:'BOOST LEVEL',value:'Level '+g.premiumTier,inline:true},
+          {name:'CHANNELS',value:channels.size+' total\n'+textCount+' text · '+voiceCount+' voice',inline:true},{name:'ROLES',value:String(roles.size-1),inline:true},{name:'EMOJIS',value:String(g.emojis.cache.size),inline:true},
+          {name:'OWNER',value:'<@'+g.ownerId+'>',inline:true},{name:'CREATED',value:'<t:'+Math.floor(g.createdTimestamp/1000)+':F>',inline:true},{name:'SERVER ID',value:'`'+g.id+'`',inline:true}).setTimestamp();
+        return i.reply({embeds:[embed],allowedMentions:{parse:[]}});
+      }
+      const role=i.options.getRole('role',true),rolePerms=role.permissions.toArray().map(p=>p.replace(/([A-Z])/g,' $1').trim());
+      const membersWithRole=role.members.size;
+      const embed=new EmbedBuilder().setColor(role.color||UI.panel).setTitle('Role information · '+role.name).addFields(
+        {name:'ROLE ID',value:'`'+role.id+'`',inline:true},{name:'MEMBERS',value:String(membersWithRole),inline:true},{name:'POSITION',value:String(role.position),inline:true},
+        {name:'CREATED',value:'<t:'+Math.floor(role.createdTimestamp/1000)+':F>',inline:true},{name:'COLOUR',value:role.hexColor,inline:true},{name:'MENTIONABLE',value:role.mentionable?'Yes':'No',inline:true},
+        {name:'PERMISSIONS',value:rolePerms.length?rolePerms.slice(0,25).join(', ').slice(0,1000):'No special permissions'});
+      return i.reply({embeds:[embed]});
+    }
+    if(i.commandName==='purge'){
+      if(!i.memberPermissions.has(PermissionsBitField.Flags.ManageMessages))return i.reply({content:'You need Manage Messages to use purge.',ephemeral:true});
+      if(!i.channel?.bulkDelete)return i.reply({content:'This channel does not support bulk deletion.',ephemeral:true});
+      const amount=i.options.getInteger('amount',true),user=i.options.getUser('user'),contains=(i.options.getString('contains')||'').toLowerCase(),botsOnly=i.options.getBoolean('bots_only')||false;
+      const fetched=await i.channel.messages.fetch({limit:amount});
+      const selected=fetched.filter(msg=>(!user||msg.author.id===user.id)&&(!contains||msg.content.toLowerCase().includes(contains))&&(!botsOnly||msg.author.bot));
+      if(!selected.size)return i.reply({content:'No messages matched those filters.',ephemeral:true});
+      const deleted=await i.channel.bulkDelete(selected,true);
+      return i.reply({content:'🧹 Deleted **'+deleted.size+'** message(s). Messages older than 14 days are automatically skipped.',ephemeral:true});
+    }
+    if(i.commandName==='confess'){
+      const message=i.options.getString('message',true).replace(/@/g,'@\\u200b');
+      const embed=new EmbedBuilder().setColor(UI.panel).setTitle('Anonymous confession').setDescription(message).setFooter({text:'Chug Confessions'}).setTimestamp();
+      const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('confess:delete').setLabel('Remove confession').setStyle(ButtonStyle.Secondary));
+      await i.channel.send({embeds:[embed],components:[row],allowedMentions:{parse:[]}});
+      return i.reply({content:'Your confession has been posted anonymously.',ephemeral:true});
+    }
+    if(i.commandName==='poll'){
+      const question=i.options.getString('question',true);
+      const choices=[1,2,3,4,5].map(n=>i.options.getString('option'+n)).filter(Boolean).map(x=>x.trim()).filter(Boolean);
+      if(new Set(choices.map(x=>x.toLowerCase())).size!==choices.length)return i.reply({content:'Poll options must be unique.',ephemeral:true});
+      const pollId=i.id,counts=choices.map(()=>0);
+      const embed=new EmbedBuilder().setColor(UI.panel).setTitle('📊 '+question).setDescription(choices.map((x,n)=>'**'+(n+1)+'.** '+x+' — **0 votes**').join('\n')).setFooter({text:'One vote per person · Poll created by '+i.user.username});
+      const rows=[];for(let start=0;start<choices.length;start+=5){rows.push(new ActionRowBuilder().addComponents(choices.slice(start,start+5).map((x,n)=>new ButtonBuilder().setCustomId('poll:'+pollId+':'+(start+n)).setLabel(x.slice(0,80)).setStyle(ButtonStyle.Secondary))));}
+      const msg=await i.channel.send({embeds:[embed],components:rows});
+      globalThis.__chugPolls??=new Map();globalThis.__chugPolls.set(pollId,{guildId:i.guild.id,channelId:i.channel.id,messageId:msg.id,question,choices,counts,voters:new Set()});
+      return i.reply({content:'Poll created.',ephemeral:true});
+    }
     if(!handledCommands.has(i.commandName))return i.reply({embeds:[serverEmbed(i.guild,'❌ Command unavailable','Unrecognized slash command.',0xed4245)],ephemeral:true}).catch(()=>{});
     interactionLog(i,i.commandName).catch(()=>{});
 
