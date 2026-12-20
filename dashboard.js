@@ -6,8 +6,6 @@ import { getDashboardEvents } from './dashboard-events.js';
 
 const GUILD_ID = '1501550544966127759';
 const WIDGET_URL = 'https://discord.com/api/guilds/1501550544966127759/widget.json';
-const sessions = new Map();
-const states = new Map();
 let widgetCache = { value: null, at: 0 };
 
 const PAGE = String.raw`<!doctype html>
@@ -16,12 +14,12 @@ const PAGE = String.raw`<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#101114"><title>Chug Analytics</title>
 <style>
-:root{color-scheme:light;--bg:#f5f5f7;--panel:#fff;--panel2:#f0f0f3;--ink:#17181c;--muted:#858791;--line:#e8e8ed;--accent:#24252b;--green:#30a46c;--orange:#d99537;--red:#df626b;--blue:#668de0;--shadow:0 8px 30px #2222}
-[data-theme=dark]{color-scheme:dark;--bg:#101114;--panel:#191b20;--panel2:#22252b;--ink:#f4f4f6;--muted:#9a9ca6;--line:#2a2d34;--accent:#e8e8ed;--shadow:0 8px 30px #0004}
+:root,[data-theme=dark]{color-scheme:dark;--bg:#101114;--panel:#191b20;--panel2:#22252b;--ink:#f4f4f6;--muted:#9a9ca6;--line:#2a2d34;--accent:#e8e8ed;--green:#30a46c;--orange:#d99537;--red:#df626b;--blue:#668de0;--shadow:0 8px 30px #0004}
+[data-theme=light]{color-scheme:light;--bg:#f5f5f7;--panel:#fff;--panel2:#f0f0f3;--ink:#17181c;--muted:#858791;--line:#e8e8ed;--accent:#24252b;--shadow:0 8px 30px #2222}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:550 14px -apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue",Arial,sans-serif;letter-spacing:-.02em}
 button{font:inherit;cursor:pointer}.app{min-height:100vh;display:grid;grid-template-columns:244px minmax(0,1fr)}
 .side{position:sticky;top:0;height:100vh;padding:25px 16px;border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column}
-.brand{display:flex;align-items:center;gap:11px;padding:0 9px 28px}.logo{width:36px;height:36px;border-radius:12px;background:#22242a;color:#fff;display:grid;place-items:center;font-weight:800;font-size:17px}.brand strong{font-size:16px;letter-spacing:-.04em}.brand small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
+.brand{display:flex;align-items:center;gap:11px;padding:0 9px 28px}.logo{width:36px;height:36px;border-radius:12px;background:#22242a;color:#fff;display:grid;place-items:center;font-weight:800;font-size:17px;overflow:hidden}.logo img{width:100%;height:100%;display:block;object-fit:cover}.brand strong{font-size:16px;letter-spacing:-.04em}.brand small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
 .navlabel{padding:15px 10px 8px;color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
 .nav{display:flex;flex-direction:column;gap:4px}.nav button{border:0;background:transparent;color:var(--muted);text-align:left;padding:11px 12px;border-radius:11px;display:flex;align-items:center;gap:12px;font-weight:550}.nav button.active,.nav button:hover{background:var(--panel2);color:var(--ink)}.ico{width:17px;text-align:center;font-size:15px}
 .sidebottom{margin-top:auto}.serverchip{padding:12px;border:1px solid var(--line);border-radius:13px;display:flex;gap:10px;align-items:center;margin-bottom:12px}.servericon{width:34px;height:34px;border-radius:11px;background:var(--panel2);display:grid;place-items:center;font-weight:700}.serverchip small{display:block;color:var(--muted);margin-top:3px;font-size:11px}
@@ -38,14 +36,14 @@ button{font:inherit;cursor:pointer}.app{min-height:100vh;display:grid;grid-templ
 @media(max-width:700px){.app{grid-template-columns:1fr}.side{position:relative;height:auto;padding:14px;border-right:0;border-bottom:1px solid var(--line)}.brand{padding:0 4px 12px}.navlabel,.sidebottom{display:none}.nav{flex-direction:row;overflow:auto}.nav button{white-space:nowrap;padding:9px}.main{padding:20px 14px}.top h1{font-size:23px}.grid{gap:9px}.card{padding:14px;border-radius:14px}.statvalue{font-size:24px}.donutrow{gap:15px}.donut{width:125px;height:125px}.donut:after{inset:18px}.table th,.table td{padding:10px 5px;font-size:10px}}
 body{font-weight:550;background:radial-gradient(ellipse at 82% -12%,color-mix(in srgb,var(--blue) 10%,transparent),transparent 36%),var(--bg)}.brand strong,.top h1,.sectionhead h2{font-weight:800}.top h1{letter-spacing:-.065em}.nav button{font-weight:700;transition:background .18s ease,transform .18s ease}.nav button:hover{transform:translateX(2px)}.card{border-radius:20px;box-shadow:0 12px 36px #0000000d;background:linear-gradient(155deg,var(--panel),color-mix(in srgb,var(--panel) 93%,var(--blue)))}.statvalue{font-weight:850;letter-spacing:-.07em}.statlabel{font-weight:700}.sectionhead h2{font-size:16px}.pillbtn{font-weight:700;transition:transform .18s ease,background .18s ease}.pillbtn:hover{transform:translateY(-1px)}.table td{font-size:13px}.tag{font-weight:750;letter-spacing:.01em}.loginbox h1{font-weight:850}.loginbox p{font-weight:550}.page.active{animation:pageIn .22s ease}@keyframes pageIn{from{opacity:.55;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}.wide-table{overflow:auto}.mini-kpi{display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid var(--line)}.mini-kpi:last-child{border:0}.mini-kpi span{color:var(--muted);font-size:12px;font-weight:650}.mini-kpi strong{font-size:13px;font-weight:800}\n</style></head>
 <body>
-<div id="root"><div class="login"><div class="loginbox"><div class="logo">C</div><h1>Chug Analytics</h1><p>Your server, bot activity and security insights in one private place.</p><a class="discordbtn" href="/auth/discord">Continue with Discord</a><small>Private access · Discord authentication</small></div></div></div>
+<div id="root"><div class="login"><div class="loginbox"><div class="logo"><img src="__BOT_AVATAR_URL__" alt="Chug bot"></div><h1>Chug Analytics</h1><p>Your server, bot activity and security insights in one private place.</p><a class="discordbtn" href="/auth/discord">Continue with Discord</a><small>Private access · Discord authentication</small></div></div></div>
 <script>
 var data=null,active='overview',theme=localStorage.getItem('chug-theme')||'dark';
 document.documentElement.setAttribute('data-theme',theme==='dark'?'dark':'light');
 function esc(s){return String(s==null?'—':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function fmt(n){return Number(n||0).toLocaleString()}
 function duration(s){s=Math.max(0,Math.floor(s||0));var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return (d?d+'d ':'')+(h?h+'h ':'')+m+'m'}
-function shell(){document.getElementById('root').innerHTML='<div class="app"><aside class="side"><div class="brand"><div class="logo">C</div><div><strong>Chug Analytics</strong><small>Private monitoring</small></div></div><div class="navlabel">Workspace</div><nav class="nav">'+[['overview','◫','Overview'],['server','◉','Server'],['moderation','⌁','Moderation'],['confessions','✳','Confessions'],['skulls','☠','Skull economy'],['logs','≡','Audit logs'],['security','◇','Security'],['system','⌘','System health']].map(function(x){return '<button data-page="'+x[0]+'" class="'+(active===x[0]?'active':'')+'"><span class="ico">'+x[1]+'</span>'+x[2]+'</button>'}).join('')+'</nav><div class="sidebottom"><div class="serverchip"><div class="servericon">⌂</div><div><strong id="sideServer">Your server</strong><small id="sideMembers">Connecting…</small></div></div><button class="pillbtn" id="logout" style="width:100%">Sign out</button></div></aside><main class="main"><header class="top"><div><div class="crumb">CHUG / <span id="crumb">OVERVIEW</span></div><h1 id="pageTitle">Overview</h1></div><div class="actions"><div class="live"><i class="dot"></i><span id="botStatus">Checking</span></div><button class="pillbtn" id="themeBtn">◐</button><button class="pillbtn" id="refreshBtn">↻ Refresh</button></div></header><section id="page-overview" class="page active"></section><section id="page-server" class="page"></section><section id="page-moderation" class="page"></section><section id="page-confessions" class="page"></section><section id="page-skulls" class="page"></section><section id="page-logs" class="page"></section><section id="page-security" class="page"></section><section id="page-system" class="page"></section><div class="footerline"><span>Chug Analytics · Private</span><span id="updated">Waiting for data…</span></div></main></div>';
+function shell(){document.getElementById('root').innerHTML='<div class="app"><aside class="side"><div class="brand"><div class="logo"><img src="__BOT_AVATAR_URL__" alt="Chug bot"></div><div><strong>Chug Analytics</strong><small>Private monitoring</small></div></div><div class="navlabel">Workspace</div><nav class="nav">'+[['overview','◫','Overview'],['server','◉','Server'],['moderation','⌁','Moderation'],['confessions','✳','Confessions'],['skulls','☠','Skull economy'],['logs','≡','Audit logs'],['security','◇','Security'],['system','⌘','System health']].map(function(x){return '<button data-page="'+x[0]+'" class="'+(active===x[0]?'active':'')+'"><span class="ico">'+x[1]+'</span>'+x[2]+'</button>'}).join('')+'</nav><div class="sidebottom"><div class="serverchip"><div class="servericon">⌂</div><div><strong id="sideServer">Your server</strong><small id="sideMembers">Connecting…</small></div></div><button class="pillbtn" id="logout" style="width:100%">Sign out</button></div></aside><main class="main"><header class="top"><div><div class="crumb">CHUG / <span id="crumb">OVERVIEW</span></div><h1 id="pageTitle">Overview</h1></div><div class="actions"><div class="live"><i class="dot"></i><span id="botStatus">Checking</span></div><button class="pillbtn" id="themeBtn">◐</button><button class="pillbtn" id="refreshBtn">↻ Refresh</button></div></header><section id="page-overview" class="page active"></section><section id="page-server" class="page"></section><section id="page-moderation" class="page"></section><section id="page-confessions" class="page"></section><section id="page-skulls" class="page"></section><section id="page-logs" class="page"></section><section id="page-security" class="page"></section><section id="page-system" class="page"></section><div class="footerline"><span>Chug Analytics · Private</span><span id="updated">Waiting for data…</span></div></main></div>';
 document.querySelectorAll('[data-page]').forEach(function(b){b.onclick=function(){active=b.dataset.page;render()}});document.getElementById('themeBtn').onclick=function(){theme=theme==='dark'?'light':'dark';localStorage.setItem('chug-theme',theme);document.documentElement.setAttribute('data-theme',theme==='dark'?'dark':'light')};document.getElementById('refreshBtn').onclick=load;document.getElementById('logout').onclick=function(){location.href='/logout'};}
 function card(label,value,foot,icon){return '<div class="card"><div class="statlabel">'+esc(label)+'<span class="staticon">'+icon+'</span></div><div class="statvalue">'+value+'</div><div class="statfoot">'+esc(foot)+'</div></div>'}
 function section(title,sub){return '<div class="sectionhead"><h2>'+title+'</h2><span>'+sub+'</span></div>'}
@@ -75,6 +73,14 @@ function cookieValue(req, name) {
   const item = raw.split(';').map(x => x.trim()).find(x => x.startsWith(name + '='));
   return item ? decodeURIComponent(item.slice(name.length + 1)) : '';
 }
+function cookieSecret() { return process.env.DISCORD_CLIENT_SECRET || process.env.DISCORD_TOKEN || 'chug-dashboard-cookie-secret'; }
+function signValue(value) { return crypto.createHmac('sha256', cookieSecret()).update(value).digest('base64url'); }
+function safeEqual(a, b) { const aa=Buffer.from(String(a)); const bb=Buffer.from(String(b)); return aa.length===bb.length && crypto.timingSafeEqual(aa,bb); }
+function makeSignedCookie(value) { return value + '.' + signValue(value); }
+function readSignedCookie(value) { const i=String(value||'').lastIndexOf('.'); if(i<1)return null; const raw=value.slice(0,i),sig=value.slice(i+1); return safeEqual(sig,signValue(raw))?raw:null; }
+function readSession(req) { const raw=readSignedCookie(cookieValue(req,'chug_session')); if(!raw)return null; try { const s=JSON.parse(Buffer.from(raw,'base64url').toString('utf8')); return s.exp>Date.now() && s.userId===process.env.DASHBOARD_OWNER_ID?s:null; } catch { return null; } }
+function pageHtml(client) { const avatar=client.user?.displayAvatarURL({extension:'png',size:256}) || 'https://cdn.discordapp.com/embed/avatars/0.png'; return PAGE.replaceAll('__BOT_AVATAR_URL__',avatar); }
+
 function send(res, status, body, type = 'application/json; charset=utf-8', headers = {}) {
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', ...headers });
   res.end(type.startsWith('application/json') ? JSON.stringify(body) : body);
@@ -102,25 +108,21 @@ export function startDashboard(client, getSettings) {
       const url = new URL(req.url, 'http://localhost');
       if (url.pathname === '/health') return send(res, 200, { ok: true, service: 'chug-dashboard' });
       if (url.pathname === '/') {
-        const session = sessions.get(cookieValue(req, 'chug_session'));
-        if (!session) return send(res, 200, PAGE, 'text/html; charset=utf-8');
-        return send(res, 200, PAGE, 'text/html; charset=utf-8');
+        return send(res, 200, pageHtml(client), 'text/html; charset=utf-8');
       }
       if (url.pathname === '/auth/discord') {
         const clientId = process.env.DISCORD_CLIENT_ID;
         const redirectUri = process.env.DASHBOARD_REDIRECT_URI;
         if (!clientId || !redirectUri || !process.env.DISCORD_CLIENT_SECRET || !process.env.DASHBOARD_OWNER_ID) return send(res, 503, { error: 'Dashboard OAuth is not configured yet. Set DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET, DASHBOARD_OWNER_ID and DASHBOARD_REDIRECT_URI.' });
         const state = crypto.randomBytes(24).toString('hex');
-        states.set(state, Date.now() + 10 * 60 * 1000);
         const target = new URL('https://discord.com/oauth2/authorize');
         target.search = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: redirectUri, scope: 'identify', state, prompt: 'consent' }).toString();
-        return redirect(res, target.toString());
+        return redirect(res, target.toString(), { 'Set-Cookie': 'chug_oauth_state=' + makeSignedCookie(state) + '; HttpOnly; Secure; SameSite=Lax; Path=/auth/callback; Max-Age=600' });
       }
       if (url.pathname === '/auth/callback') {
         const state = url.searchParams.get('state') || '';
-        const expires = states.get(state);
-        states.delete(state);
-        if (!expires || expires < Date.now() || !url.searchParams.get('code')) return send(res, 400, { error: 'Invalid or expired Discord login state.' });
+        const savedState = readSignedCookie(cookieValue(req, 'chug_oauth_state'));
+        if (!state || !savedState || !safeEqual(state, savedState) || !url.searchParams.get('code')) return send(res, 400, { error: 'Invalid or expired Discord login state.' });
         const body = new URLSearchParams({ client_id: process.env.DISCORD_CLIENT_ID || '', client_secret: process.env.DISCORD_CLIENT_SECRET || '', grant_type: 'authorization_code', code: url.searchParams.get('code'), redirect_uri: process.env.DASHBOARD_REDIRECT_URI || '' });
         const tokenResponse = await fetch('https://discord.com/api/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body, signal: AbortSignal.timeout(8000) });
         if (!tokenResponse.ok) return send(res, 502, { error: 'Discord token exchange failed.' });
@@ -129,15 +131,13 @@ export function startDashboard(client, getSettings) {
         if (!userResponse.ok) return send(res, 502, { error: 'Could not verify your Discord account.' });
         const user = await userResponse.json();
         if (user.id !== process.env.DASHBOARD_OWNER_ID) return send(res, 403, { error: 'This Discord account is not authorised for Chug Analytics.' });
-        const sid = crypto.randomBytes(32).toString('hex');
-        sessions.set(sid, { userId: user.id, username: user.username, createdAt: Date.now() });
-        return redirect(res, '/', { 'Set-Cookie': 'chug_session=' + sid + '; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200' });
+        const session = Buffer.from(JSON.stringify({ userId: user.id, username: user.username, exp: Date.now() + 12 * 60 * 60 * 1000 })).toString('base64url');
+        return redirect(res, '/', { 'Set-Cookie': ['chug_session=' + makeSignedCookie(session) + '; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200', 'chug_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/auth/callback; Max-Age=0'] });
       }
       if (url.pathname === '/logout') {
-        sessions.delete(cookieValue(req, 'chug_session'));
         return redirect(res, '/', { 'Set-Cookie': 'chug_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0' });
       }
-      const session = sessions.get(cookieValue(req, 'chug_session'));
+      const session = readSession(req);
       if (url.pathname === '/api/me') return send(res, 200, { authenticated: Boolean(session), username: session?.username || null });
       if (url.pathname === '/api/data') {
         if (!session || session.userId !== process.env.DASHBOARD_OWNER_ID) return send(res, 401, { error: 'Unauthorised' });
