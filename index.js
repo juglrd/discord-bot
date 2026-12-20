@@ -411,7 +411,7 @@ const slashCommands=[
  new SlashCommandBuilder().setName('clearwarns').setDescription('Clear warns').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
  new SlashCommandBuilder().setName('timeout').setDescription('Timeout member').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addStringOption(o=>o.setName('duration').setDescription('e.g. 10m').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason')),
  new SlashCommandBuilder().setName('kick').setDescription('Kick member').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason')),
- new SlashCommandBuilder().setName('ban').setDescription('Ban member').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason')),
+ new SlashCommandBuilder().setName('ban').setDescription('Request a ban through two-person approval').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason')),
  new SlashCommandBuilder().setName('lock').setDescription('Lock current channel'),
  new SlashCommandBuilder().setName('unlock').setDescription('Unlock current channel'),
  new SlashCommandBuilder().setName('slowmode').setDescription('Set slowmode').addIntegerOption(o=>o.setName('seconds').setDescription('0-21600').setMinValue(0).setMaxValue(21600).setRequired(true)),
@@ -1158,9 +1158,7 @@ if(i.commandName==='giveskulls'){
 
     if(i.commandName==='ban'){
       const reason=i.options.getString('reason')||'No reason provided';
-      await target.ban({reason});
-      recordModerationCase(i.guild.id,i.user.id,target.id,'Ban',reason,i.channel.id);
-      return i.reply({embeds:[memberEmbed(target,'🔨 Member banned','Banned '+target.user.tag+'.',0xed4245)]});
+      return i.reply({content:'Direct bans are disabled so they cannot bypass two-person approval. Submit a request with /chugsec propose-ban, then have a different server manager run /chugsec approve with the request ID.\n\nMember: '+target.user.tag+'\nReason: '+reason,ephemeral:true});
     }
 
     if(i.commandName==='lock'||i.commandName==='unlock'){
