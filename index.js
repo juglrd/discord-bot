@@ -88,6 +88,16 @@ async function cleanupExpiredStrikes(){for(const guild of client.guilds.cache.va
 
 function isSkullReaction(reaction){const name=reaction.emoji?.name;return name==='💀'||String(name||'').toLowerCase()==='skull';}
 function getSkulls(gid,uid){const c=getConfig(gid);return Math.max(0,Number(c.skulls[uid]||0));}
+function skullProgress(skulls){
+  const xp=Math.max(0,Math.floor(Number(skulls)||0))*10;
+  let level=0;
+  for(let next=100;next<=4550;next+=50){if(xp<next)break;level++;}
+  const currentThreshold=level===0?0:100+(level-1)*50;
+  const nextThreshold=level<90?100+level*50:null;
+  const rankNames=['Bronze','Silver','Gold','Diamond','Ruby','Emerald'];
+  const rank=level>0?rankNames[Math.floor((level-1)/15)]+' '+(['I','II','III'][Math.floor(((level-1)%15)/5)]):'Unranked';
+  return {xp,level,rank,currentThreshold,nextThreshold,progress:nextThreshold===null?100:Math.max(0,Math.min(100,((xp-currentThreshold)/(nextThreshold-currentThreshold))*100))};
+}
 function changeSkulls(gid,uid,amount){
   const c=getConfig(gid),next=Math.max(0,getSkulls(gid,uid)+amount);
   if(next===0)delete c.skulls[uid];else c.skulls[uid]=next;
@@ -227,6 +237,9 @@ client.on('interactionCreate',async i=>{
           {name:'TOTAL SKULLS',value:'💀 **'+fmt(count)+'**',inline:true},
           {name:'BEST MESSAGE',value:'💀 **'+fmt(best)+'**',inline:true},
           {name:'SERVER RANK',value:serverRank,inline:true},
+          {name:'LEVEL',value:'**'+skullProgress(count).level+'**',inline:true},
+          {name:'SKULL RANK',value:'**'+skullProgress(count).rank+'**',inline:true},
+          {name:'XP',value:'**'+fmt(skullProgress(count).xp)+'** / '+(skullProgress(count).nextThreshold===null?'MAX LEVEL':fmt(skullProgress(count).nextThreshold))+'\n'+(skullProgress(count).nextThreshold===null?'Level 90 reached':fmt(Math.max(0,skullProgress(count).nextThreshold-skullProgress(count).xp))+' XP to next level'),inline:true},
           {name:'BOOSTER PERK',value:booster?'✅ **Enabled — 2× skulls**':'❌ **Not active**',inline:false}
         )
         .setThumbnail(targetUser.displayAvatarURL({size:256,dynamic:true}))
