@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { configureAuditWebhook, sendAuditLog, installAdvancedAuditLogs } from './audit-logs.js';
 import fs from 'node:fs';
 import { Client, GatewayIntentBits, Partials, PermissionsBitField, SlashCommandBuilder, EmbedBuilder, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, userMention, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ThumbnailBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags } from 'discord.js';
 
@@ -19,13 +20,13 @@ process.on('uncaughtException', e => { startupLog('[process] uncaughtException:'
 process.on('beforeExit', code => { startupLog('[process] beforeExit:', code); });
 
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessageReactions], partials: [Partials.Channel, Partials.Message, Partials.Reaction, Partials.User] });
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.GuildModeration], partials: [Partials.Channel, Partials.Message, Partials.Reaction, Partials.User] });
 console.log('[startup] Discord client constructed');
 
 const DATA_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH
   ? (process.env.RAILWAY_VOLUME_MOUNT_PATH.endsWith('/') ? process.env.RAILWAY_VOLUME_MOUNT_PATH.slice(0,-1) : process.env.RAILWAY_VOLUME_MOUNT_PATH) + '/settings.json'
   : './settings.json';
-const DEFAULTS = { nsfwFilter: true, goreFilter: true, auditChannelId: null, antiInvite: true, antiSpam: true, warnings: {}, strikes: {}, strikeChannelId: null, strikeBoardMessageId: null, commandBlacklist: {}, skullLeaderSince: null };
+const DEFAULTS = { nsfwFilter: true, goreFilter: true, auditChannelId: null, auditWebhook: null, antiInvite: true, antiSpam: true, warnings: {}, strikes: {}, strikeChannelId: null, strikeBoardMessageId: null, commandBlacklist: {}, skullLeaderSince: null };
 const STRIKE_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 const STRIKE_APPEAL_PREFIX = 'strike_appeal:';
 
@@ -128,12 +129,8 @@ function skullboardEmbed(guild,viewerId){
     ;
 }
 async function interactionLog(interaction,name,result='used'){
-  const cfg=getConfig(interaction.guild.id);
-  if(!cfg.auditChannelId)return;
-  const ch=interaction.guild.channels.cache.get(cfg.auditChannelId);
-  if(!ch?.isTextBased())return;
-  const text=['**User:** '+interaction.user+' ('+interaction.user.id+')','**Channel:** <#'+interaction.channelId+'>','**Command:** /'+name,'**Result:** '+result].join('\n');
-  await ch.send({embeds:[commandEmbed('📋 Command used',text,0x5865f2)]}).catch(()=>{});
+  const text=['**User:** '+interaction.user+' ('+interaction.user.id+')','**Channel:** <#'+interaction.channelId+'>','**Command:** /'+name,'**Result:** '+result].join('\\n');
+  await sendAuditLog(interaction.guild,commandEmbed('📋 Command used',text,0x5865f2));
 }
 function parseDuration(input){ const m=String(input||'').match(/^(\d+)(s|m|h|d)$/i); return m ? Number(m[1])*({s:1000,m:60000,h:3600000,d:86400000}[m[2].toLowerCase()]) : null; }
 function formatDuration(ms){ for(const [u,v] of [['d',86400000],['h',3600000],['m',60000],['s',1000]]) if(ms>=v)return `${Math.round(ms/v)}${u}`; return '0s'; }
@@ -174,6 +171,7 @@ const slashCommands=[
 ].map(c=>c.toJSON());
 
 client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
+  try{installAdvancedAuditLogs(client);}catch(e){console.error('[startup] audit log module failed:',e?.stack||e);}
   try{const {installModeration}=await import('./moderation-preload.js');installModeration(client);}catch(e){console.error('[startup] moderation module failed:',e?.stack||e);}
   try{const {installLinkSecurity}=await import('./link-security-preload.js');installLinkSecurity(client);}catch(e){console.error('[startup] link security module failed:',e?.stack||e);} await cleanupExpiredStrikes(); setInterval(()=>cleanupExpiredStrikes().catch(e=>console.error('Strike cleanup failed:',e?.message||e)),60000);try{await client.application.commands.set([]);console.log('Global slash commands cleared');for(const guild of client.guilds.cache.values()){try{const registered=await guild.commands.set(slashCommands);console.log(`Guild slash commands registered in ${guild.id}: ${registered.size}`);}catch(e){console.error(`Guild slash command registration failed in ${guild.id}:`,e?.message||e);}}}catch(e){console.error('Slash command registration failed:',e?.stack||e?.message||e);}});
 
@@ -317,8 +315,14 @@ client.on('interactionCreate',async i=>{
     if(i.commandName==='setlogs'){
       const ch=i.options.getChannel('channel');
       if(!ch?.isTextBased())return i.reply({embeds:[serverEmbed(i.guild,'📋 Audit logs','Choose a text channel.',0xed4245)],ephemeral:true});
-      cfg.auditChannelId=ch.id;saveData();
-      return i.reply({embeds:[serverEmbed(i.guild,'📋 Audit logs enabled','Commands and moderation events will be logged to '+ch+'.',0x57f287)]});
+      try{
+        const result=await configureAuditWebhook(i.guild,ch);
+        cfg.auditChannelId=ch.id;saveData();
+        return i.reply({embeds:[serverEmbed(i.guild,'📋 Webhook audit logs enabled','SUM has '+(result.reused?'reconnected to the existing':'created a new')+' audit webhook in '+ch+'.\\n\\nMessage edits/deletions, member joins/leaves, bans, role changes, channel changes, moderation detections and command activity will be sent here.',0x57f287)]});
+      }catch(e){
+        console.error('[audit] webhook setup failed:',e?.stack||e);
+        return i.reply({embeds:[serverEmbed(i.guild,'❌ Could not configure audit logs',String(e?.message||'Webhook setup failed.'),0xed4245)],ephemeral:true});
+      }
     }
 
     if(i.commandName==='config'){
