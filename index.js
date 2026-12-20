@@ -5,7 +5,6 @@ import { Client, GatewayIntentBits, Partials, PermissionsBitField, SlashCommandB
 import sharp from 'sharp';
 import { antiNukeCommand, handleAntiNukeCommand, installAntiNuke, setAntiNukeLogChannel } from './anti-nuke.js';
 import opentype from 'opentype.js';
-import { createPlayCommand, handlePlayInteraction, handlePlayModal } from './games.js';
 
 const STARTUP_LOG = './startup.log';
 function startupLog(...parts){
@@ -570,9 +569,6 @@ client.on('messageDelete',async message=>{
 client.on('interactionCreate',async i=>{
   console.log('[interaction] received:',i.id,i.type,i.isChatInputCommand()?i.commandName:'non-command');
   if(!i.inGuild())return;
-  if(i.isChatInputCommand()&&i.commandName==='play')return handlePlayInteraction(i).catch(e=>console.error('[games] play command failed:',e?.stack||e));
-  if(i.customId?.startsWith('play:')&&!(i.isModalSubmit()))return handlePlayInteraction(i).catch(e=>console.error('[games] game interaction failed:',e?.stack||e));
-  if(i.isModalSubmit()&&i.customId?.startsWith('play:answer:'))return handlePlayModal(i).catch(e=>console.error('[games] game answer failed:',e?.stack||e));
   if(i.isChatInputCommand()&&i.commandName==='ping'){
     try{
       await i.reply({content:'🏓 Pong!'});
@@ -593,7 +589,7 @@ client.on('interactionCreate',async i=>{
     if(typeof handler==='function')return handler(i);
     return i.reply({content:'❌ Moderation systems are still loading. Please try again in a moment.',ephemeral:true}).catch(()=>{});
   }
-  const handledCommands=new Set(['play','help','config','user','server','avatar','banner','role','poll','confess','clear','strike','ssetup','unstrike','oldstrikes','skulls','skulltop','giveskulls','takeskulls','cmdblock','nuke',...filterCommands,...moderationCommands]);
+  const handledCommands=new Set(['help','config','user','server','avatar','banner','role','poll','confess','clear','strike','ssetup','unstrike','oldstrikes','skulls','skulltop','giveskulls','takeskulls','cmdblock','nuke',...filterCommands,...moderationCommands]);
   const replyError=async e=>{
     console.error('Interaction failed:',e?.stack||e?.message||e);
     if(!i.replied&&!i.deferred)await i.reply({embeds:[serverEmbed(i.guild,'❌ Error','Something went wrong.',0xed4245)],ephemeral:true}).catch(()=>{});
