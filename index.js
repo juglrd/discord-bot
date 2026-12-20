@@ -80,7 +80,7 @@ function warningEmbed(target,reason,moderator){
 }
 function strikeRecord(gid,uid){const c=getConfig(gid);if(!c.strikes[uid])c.strikes[uid]={items:[],history:[],appealThreadId:null};const r=c.strikes[uid];if(!Array.isArray(r.items))r.items=[];if(!Array.isArray(r.history))r.history=[];return r;}
 function cleanActiveStrikes(gid,uid){const r=strikeRecord(gid,uid),now=Date.now(),active=[];for(const s of r.items){if(new Date(s.expiresAt).getTime()>now)active.push(s);else if(!r.history.some(x=>x.id===s.id))r.history.push({...s,status:'expired',expiredAt:s.expiresAt});}r.items=active;saveData();return {record:r,active};}
-function strikeBoardEmbed(guild){const c=getConfig(guild.id),groups=[];for(const uid of Object.keys(c.strikes||{})){const state=cleanActiveStrikes(guild.id,uid);if(!state.active.length)continue;const lines=state.active.map((s,n)=>{const ts=Math.floor(new Date(s.createdAt).getTime()/1000);return '**#'+(n+1)+'** <t:'+ts+':d> — '+s.reason;}).join('\\n');groups.push({uid,count:state.active.length,lines});}groups.sort((a,b)=>b.count-a.count||a.uid.localeCompare(b.uid));const fields=groups.slice(0,25).map(g=>({name:g.count+' active strike'+(g.count===1?'':'s')+' ⚠️',value:userMention(g.uid)+'\n'+g.lines.slice(0,1000)}));const embed=new EmbedBuilder().setTitle('☆ • Staff Strikeboard • ☆').setColor(0x2b2d31).setDescription(fields.length?'Members with active staff strikes:':'No active staff strikes.').addFields(fields);if(fields.length>=25)embed.setFooter({text:'Showing the first 25 members with active strikes.'});return embed;}
+function strikeBoardEmbed(guild){const c=getConfig(guild.id),groups=[];for(const uid of Object.keys(c.strikes||{})){const state=cleanActiveStrikes(guild.id,uid);if(!state.active.length)continue;const lines=state.active.map((s,n)=>{const ts=Math.floor(new Date(s.createdAt).getTime()/1000);return '**#'+(n+1)+'** <t:'+ts+':d> — '+s.reason;}).join('\n');groups.push({uid,count:state.active.length,lines});}groups.sort((a,b)=>b.count-a.count||a.uid.localeCompare(b.uid));const fields=groups.slice(0,25).map(g=>({name:g.count+' active strike'+(g.count===1?'':'s')+' ⚠️',value:userMention(g.uid)+'\n'+g.lines.slice(0,1000)}));const embed=new EmbedBuilder().setTitle('☆ • Staff Strikeboard • ☆').setColor(0x2b2d31).setDescription(fields.length?'Members with active staff strikes:':'No active staff strikes.').addFields(fields);if(fields.length>=25)embed.setFooter({text:'Showing the first 25 members with active strikes.'});return embed;}
 function strikeAppealRow(){return new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(STRIKE_APPEAL_PREFIX+'self').setLabel('Create Appeal Thread').setStyle(ButtonStyle.Primary));}
 async function updateStrikeBoard(guild){const c=getConfig(guild.id);if(!c.strikeChannelId||!c.strikeBoardMessageId)return;const ch=await guild.channels.fetch(c.strikeChannelId).catch(()=>null);const msg=ch?.isTextBased()?await ch.messages.fetch(c.strikeBoardMessageId).catch(()=>null):null;if(!msg)return;const hasActive=Object.keys(c.strikes||{}).some(uid=>strikeRecord(guild.id,uid).items.length);if(!hasActive){await msg.edit({embeds:[strikeBoardEmbed(guild)],components:[strikeAppealRow()],allowedMentions:{parse:[]}}).catch(()=>{});return;}await msg.edit({embeds:[strikeBoardEmbed(guild)],components:[strikeAppealRow()],allowedMentions:{users:Object.keys(c.strikes||{}).filter(uid=>strikeRecord(guild.id,uid).items.length)}}).catch(()=>{});}
 async function cleanupExpiredStrikes(){for(const guild of client.guilds.cache.values()){const c=getConfig(guild.id);let changed=false;for(const uid of Object.keys(c.strikes||{})){const before=strikeRecord(guild.id,uid).items.length;cleanActiveStrikes(guild.id,uid);const after=strikeRecord(guild.id,uid).items.length;if(after<before)changed=true;}if(changed)await updateStrikeBoard(guild).catch(()=>{});}saveData();}
@@ -127,20 +127,12 @@ function skullboardEmbed(guild,viewerId){
     .setColor(UI.panel)
     ;
 }
-async function commandLog(message,name,args,result='used'){
-  const cfg=getConfig(message.guild.id);
-  if(!cfg.auditChannelId)return;
-  const ch=message.guild.channels.cache.get(cfg.auditChannelId);
-  if(!ch?.isTextBased())return;
-  const text=[`**User:** ${message.author} (${message.author.id})`,`**Channel:** <#${message.channel.id}>`,`**Command:** ${cfg.prefix||DEFAULT_PREFIX}${name}${args.length?' '+args.join(' '):''}`,`**Result:** ${result}`].join('\\n');
-  await ch.send({embeds:[serverEmbed(message.guild,'📋 Command used',text,0x5865f2)]}).catch(()=>{});
-}
 async function interactionLog(interaction,name,result='used'){
   const cfg=getConfig(interaction.guild.id);
   if(!cfg.auditChannelId)return;
   const ch=interaction.guild.channels.cache.get(cfg.auditChannelId);
   if(!ch?.isTextBased())return;
-  const text=['**User:** '+interaction.user+' ('+interaction.user.id+')','**Channel:** <#'+interaction.channelId+'>','**Command:** /'+name,'**Result:** '+result].join('\\n');
+  const text=['**User:** '+interaction.user+' ('+interaction.user.id+')','**Channel:** <#'+interaction.channelId+'>','**Command:** /'+name,'**Result:** '+result].join('\n');
   await ch.send({embeds:[commandEmbed('📋 Command used',text,0x5865f2)]}).catch(()=>{});
 }
 function parseDuration(input){ const m=String(input||'').match(/^(\d+)(s|m|h|d)$/i); return m ? Number(m[1])*({s:1000,m:60000,h:3600000,d:86400000}[m[2].toLowerCase()]) : null; }
@@ -332,9 +324,9 @@ client.on('interactionCreate',async i=>{
     if(i.commandName==='config'){
       const status=value=>value?'Enabled':'Disabled';
       const icon=i.guild.iconURL({size:256});
-      const embed=new EmbedBuilder().setAuthor({name:i.guild.name,iconURL:icon||undefined}).setTitle('Protection overview').setDescription('A clear overview of the security settings currently active in this server.\\nUse the individual slash commands to change each setting.').setColor(UI.panel);
+      const embed=new EmbedBuilder().setAuthor({name:i.guild.name,iconURL:icon||undefined}).setTitle('Protection overview').setDescription('A clear overview of the security settings currently active in this server.\nUse the individual slash commands to change each setting.').setColor(UI.panel);
       if(icon)embed.setThumbnail(icon);
-      embed.addFields({name:'CONTENT FILTERS',value:'**NSFW filtering**\\n'+status(cfg.nsfwFilter)+'\\n\\n**Gore filtering**\\n'+status(cfg.goreFilter),inline:true},{name:'SERVER SAFETY',value:'**Anti-spam**\\n'+status(cfg.antiSpam)+'\\n\\n**Anti-invite**\\n'+status(cfg.antiInvite),inline:true},{name:'MODERATION LOGS',value:cfg.auditChannelId?'Sending to <#'+cfg.auditChannelId+'>':'Not configured',inline:false}).setFooter({text:'Manage settings with SUM slash commands'}).setTimestamp();
+      embed.addFields({name:'CONTENT FILTERS',value:'**NSFW filtering**\n'+status(cfg.nsfwFilter)+'\n\n**Gore filtering**\n'+status(cfg.goreFilter),inline:true},{name:'SERVER SAFETY',value:'**Anti-spam**\n'+status(cfg.antiSpam)+'\n\n**Anti-invite**\n'+status(cfg.antiInvite),inline:true},{name:'MODERATION LOGS',value:cfg.auditChannelId?'Sending to <#'+cfg.auditChannelId+'>':'Not configured',inline:false}).setFooter({text:'Manage settings with SUM slash commands'}).setTimestamp();
       return i.reply({embeds:[embed]});
     }
 
@@ -381,15 +373,15 @@ client.on('interactionCreate',async i=>{
       const lines=history.slice(0,15).map((s,n)=>{
         const ts=Math.floor(new Date(s.createdAt).getTime()/1000);
         const status=s.status==='removed'?'Removed':'Expired';
-        return '**'+(n+1)+'.** <t:'+ts+':d> • **'+status+'**\\n> '+s.reason+'\\n> Issued by <@'+s.moderatorId+'>';
+        return '**'+(n+1)+'.** <t:'+ts+':d> • **'+status+'**\n> '+s.reason+'\n> Issued by <@'+s.moderatorId+'>';
       });
-      return i.reply({embeds:[new EmbedBuilder().setTitle('Past strikes').setColor(UI.panel).setDescription('Strike history for '+target+'\\n\\n'+lines.join('\\n\\n')).setFooter({text:'Showing up to 15 past strikes'})],ephemeral:true,allowedMentions:{users:[]}}); 
+      return i.reply({embeds:[new EmbedBuilder().setTitle('Past strikes').setColor(UI.panel).setDescription('Strike history for '+target+'\n\n'+lines.join('\n\n')).setFooter({text:'Showing up to 15 past strikes'})],ephemeral:true,allowedMentions:{users:[]}}); 
     }
 
     if(i.commandName==='strike'){
       const target=i.options.getMember('user')||await i.guild.members.fetch(i.options.getUser('user',true).id).catch(()=>null);
       if(!target)return i.reply({content:'❌ That user is not currently in this server.',ephemeral:true});
-      const reason=String(i.options.getString('reason')||'No reason provided').replace(/\\r?\\n/g,' ').replace(/@/g,'@\\u200b').slice(0,500);
+      const reason=String(i.options.getString('reason')||'No reason provided').replace(/\\r?\n/g,' ').replace(/@/g,'@\\u200b').slice(0,500);
       const state=cleanActiveStrikes(i.guild.id,target.id);
       const now=new Date();
       state.active.push({id:Date.now()+'-'+i.id,reason,moderatorId:i.user.id,createdAt:now.toISOString(),expiresAt:new Date(now.getTime()+STRIKE_DURATION_MS).toISOString()});
