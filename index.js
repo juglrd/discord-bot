@@ -83,7 +83,7 @@ function warningEmbed(target,reason,moderator){
 }
 function strikeRecord(gid,uid){const c=getConfig(gid);if(!c.strikes[uid])c.strikes[uid]={items:[],history:[],appealThreadId:null};const r=c.strikes[uid];if(!Array.isArray(r.items))r.items=[];if(!Array.isArray(r.history))r.history=[];return r;}
 function cleanActiveStrikes(gid,uid){const r=strikeRecord(gid,uid),now=Date.now(),active=[];for(const s of r.items){if(new Date(s.expiresAt).getTime()>now)active.push(s);else if(!r.history.some(x=>x.id===s.id))r.history.push({...s,status:'expired',expiredAt:s.expiresAt});}r.items=active;saveData();return {record:r,active};}
-function strikeBoardEmbed(guild){const c=getConfig(guild.id),groups=[];for(const uid of Object.keys(c.strikes||{})){const state=cleanActiveStrikes(guild.id,uid);if(!state.active.length)continue;const lines=state.active.map((s,n)=>{const ts=Math.floor(new Date(s.createdAt).getTime()/1000);return '**#'+(n+1)+'** <t:'+ts+':d> — '+s.reason;}).join('\n');groups.push({uid,count:state.active.length,lines});}groups.sort((a,b)=>b.count-a.count||a.uid.localeCompare(b.uid));const fields=groups.slice(0,25).map(g=>({name:g.count+' active strike'+(g.count===1?'':'s')+' ⚠️',value:userMention(g.uid)+'\n'+g.lines.slice(0,1000)}));const embed=new EmbedBuilder().setTitle('☆ • Staff Strikeboard • ☆').setColor(0x2b2d31).setDescription(fields.length?'Members with active staff strikes:':'No active staff strikes.').addFields(fields);if(fields.length>=25)embed.setFooter({text:'Showing the first 25 members with active strikes.'});return embed;}
+function strikeBoardEmbed(guild){const c=getConfig(guild.id),groups=[];for(const uid of Object.keys(c.strikes||{})){const state=cleanActiveStrikes(guild.id,uid);if(!state.active.length)continue;const lines=state.active.map((s,n)=>{const ts=Math.floor(new Date(s.createdAt).getTime()/1000);return '**#'+(n+1)+'** <t:'+ts+':d> — '+s.reason;}).join('\n');groups.push({uid,count:state.active.length,lines});}groups.sort((a,b)=>b.count-a.count||a.uid.localeCompare(b.uid));const fields=groups.slice(0,25).map(g=>({name:g.count+' active strike'+(g.count===1?'':'s')+' ⚠️',value:userMention(g.uid)+'\n'+g.lines.slice(0,1000)}));const embed=brandEmbed(commandEmbed('☆ • Staff Strikeboard • ☆',fields.length?'Members with active staff strikes:':'No active staff strikes.',UI.colors.warning).addFields(fields),(guild.name||'Server')+' • Chug Staff Strikeboard');if(fields.length>=25)embed.setFooter({text:'Showing the first 25 members with active strikes.'});return embed;}
 function strikeAppealRow(){return new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(STRIKE_APPEAL_PREFIX+'self').setLabel('Create Appeal Thread').setStyle(ButtonStyle.Primary));}
 async function updateStrikeBoard(guild){const c=getConfig(guild.id);if(!c.strikeChannelId||!c.strikeBoardMessageId)return;const ch=await guild.channels.fetch(c.strikeChannelId).catch(()=>null);const msg=ch?.isTextBased()?await ch.messages.fetch(c.strikeBoardMessageId).catch(()=>null):null;if(!msg)return;const hasActive=Object.keys(c.strikes||{}).some(uid=>strikeRecord(guild.id,uid).items.length);if(!hasActive){await msg.edit({embeds:[strikeBoardEmbed(guild)],components:[strikeAppealRow()],allowedMentions:{parse:[]}}).catch(()=>{});return;}await msg.edit({embeds:[strikeBoardEmbed(guild)],components:[strikeAppealRow()],allowedMentions:{users:Object.keys(c.strikes||{}).filter(uid=>strikeRecord(guild.id,uid).items.length)}}).catch(()=>{});}
 async function cleanupExpiredStrikes(){for(const guild of client.guilds.cache.values()){const c=getConfig(guild.id);let changed=false;for(const uid of Object.keys(c.strikes||{})){const before=strikeRecord(guild.id,uid).items.length;cleanActiveStrikes(guild.id,uid);const after=strikeRecord(guild.id,uid).items.length;if(after<before)changed=true;}if(changed)await updateStrikeBoard(guild).catch(()=>{});}saveData();}
@@ -105,7 +105,7 @@ function skullsPageEmbed(guild,targetUser,page,booster){
   const rankings=Object.entries(cfg.skulls||{}).map(([uid,total])=>({uid,total:Number(total)||0})).filter(x=>x.total>0).sort((a,b)=>b.total-a.total||a.uid.localeCompare(b.uid));
   const rankIndex=rankings.findIndex(x=>x.uid===targetUser.id),serverRank=rankIndex>=0?'🏆 **#'+(rankIndex+1)+'**':'Not ranked yet';
   const fmt=n=>Number(n||0).toLocaleString('en-US');
-  const embed=new EmbedBuilder().setColor(UI.panel).setAuthor({name:targetUser.username,iconURL:targetUser.displayAvatarURL({size:128})}).setThumbnail(targetUser.displayAvatarURL({size:256,dynamic:true})).setTimestamp();
+  const embed=brandEmbed(new EmbedBuilder().setColor(UI.panel).setAuthor({name:targetUser.username,iconURL:targetUser.displayAvatarURL({size:128})}).setThumbnail(targetUser.displayAvatarURL({size:256,dynamic:true})).setTimestamp(),'CHUG • SKULL PROFILE');
   if(page==='rank'){
     const remaining=progress.nextThreshold===null?0:Math.max(0,progress.nextThreshold-progress.xp);
     const filled=Math.round(progress.progress/10),bar='▰'.repeat(filled)+'▱'.repeat(10-filled);
@@ -277,11 +277,7 @@ function skullboardEmbed(guild,viewerId){
   const posText=position>0
     ?'Your Position: #'+position+' ('+fmt(raw[position-1].count)+' skull'+(raw[position-1].count===1?'':'s')+')'
     :'Your Position: **Unranked**';
-  return new EmbedBuilder()
-    .setTitle('Skull leaderboard')
-    .setDescription('**SERVER RANKINGS**\n'+lines.join('\n')+'\n\n━━━━━━━━━━━━━━━━━━━━\n'+posText)
-    .setColor(UI.panel)
-    ;
+  return commandEmbed('Skull leaderboard','**SERVER RANKINGS**\n'+lines.join('\n')+'\n\n━━━━━━━━━━━━━━━━━━━━\n'+posText);
 }
 async function renderSkullLeaderboardCard(guild,viewerId,page=0){
   const cfg=getConfig(guild.id),winsPage=page===1;
@@ -784,7 +780,7 @@ client.on('interactionCreate',async i=>{
       if(poll.voters.has(i.user.id))return i.reply({content:'You have already voted in this poll.',ephemeral:true});
       if(!Number.isInteger(index)||index<0||index>=poll.choices.length)return i.reply({content:'Invalid poll option.',ephemeral:true});
       poll.voters.add(i.user.id);poll.counts[index]++;
-      const embed=new EmbedBuilder().setColor(UI.panel).setTitle('📊 '+poll.question).setDescription(poll.choices.map((x,n)=>'**'+(n+1)+'.** '+x+' — **'+poll.counts[n]+' vote'+(poll.counts[n]===1?'':'s')+'**').join('\n')).setFooter({text:'One vote per person · '+poll.voters.size+' total voters'});
+      const embed=new EmbedBuilder().setColor(UI.panel).setTitle('📊 '+poll.question).setDescription(poll.choices.map((x,n)=>'**'+(n+1)+'.** '+x+' — **'+poll.counts[n]+' vote'+(poll.counts[n]===1?'':'s')+'**').join('\n')).setFooter({text:'CHUG • POLL · '+poll.voters.size+' total voters'});
       await i.update({embeds:[embed]});return;
     }
     if((i.isButton()||i.isChannelSelectMenu())&&i.customId.startsWith('cfg:')){
@@ -939,7 +935,7 @@ client.on('interactionCreate',async i=>{
       const choices=[1,2,3,4,5].map(n=>i.options.getString('option'+n)).filter(Boolean).map(x=>x.trim()).filter(Boolean);
       if(new Set(choices.map(x=>x.toLowerCase())).size!==choices.length)return i.reply({content:'Poll options must be unique.',ephemeral:true});
       const pollId=i.id,counts=choices.map(()=>0);
-      const embed=new EmbedBuilder().setColor(UI.panel).setTitle('📊 '+question).setDescription(choices.map((x,n)=>'**'+(n+1)+'.** '+x+' — **0 votes**').join('\n')).setFooter({text:'One vote per person · Poll created by '+i.user.username});
+      const embed=new EmbedBuilder().setColor(UI.panel).setTitle('📊 '+question).setDescription(choices.map((x,n)=>'**'+(n+1)+'.** '+x+' — **0 votes**').join('\n')).setFooter({text:'CHUG • POLL · Created by '+i.user.username});
       const rows=[];for(let start=0;start<choices.length;start+=5){rows.push(new ActionRowBuilder().addComponents(choices.slice(start,start+5).map((x,n)=>new ButtonBuilder().setCustomId('poll:'+pollId+':'+(start+n)).setLabel(x.slice(0,80)).setStyle(ButtonStyle.Secondary))));}
       const msg=await i.channel.send({embeds:[embed],components:rows});
       globalThis.__chugPolls??=new Map();globalThis.__chugPolls.set(pollId,{guildId:i.guild.id,channelId:i.channel.id,messageId:msg.id,question,choices,counts,voters:new Set()});
@@ -1076,7 +1072,7 @@ if(i.commandName==='giveskulls'){
         const status=s.status==='removed'?'Removed':'Expired';
         return '**'+(n+1)+'.** <t:'+ts+':d> • **'+status+'**\n> '+s.reason+'\n> Issued by <@'+s.moderatorId+'>';
       });
-      return i.reply({embeds:[new EmbedBuilder().setTitle('Past strikes').setColor(UI.panel).setDescription('Strike history for '+target+'\n\n'+lines.join('\n\n')).setFooter({text:'Showing up to 15 past strikes'})],ephemeral:true,allowedMentions:{users:[]}}); 
+      return i.reply({embeds:[new EmbedBuilder().setTitle('Past strikes').setColor(UI.panel).setDescription('Strike history for '+target+'\n\n'+lines.join('\n\n')).setFooter({text:'CHUG • STAFF HISTORY · Showing up to 15 past strikes'})],ephemeral:true,allowedMentions:{users:[]}}); 
     }
 
     if(i.commandName==='strike'){
