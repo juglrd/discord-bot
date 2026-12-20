@@ -339,7 +339,7 @@ const slashCommands=[
  new SlashCommandBuilder().setName('banner').setDescription('View a user banner').addUserOption(o=>o.setName('user').setDescription('User').setRequired(false)),
  new SlashCommandBuilder().setName('role').setDescription('View detailed role information').addRoleOption(o=>o.setName('role').setDescription('Role to inspect').setRequired(true)),
  new SlashCommandBuilder().setName('poll').setDescription('Create an interactive poll').addStringOption(o=>o.setName('question').setDescription('Poll question').setMaxLength(180).setRequired(true)).addStringOption(o=>o.setName('option1').setDescription('First option').setMaxLength(80).setRequired(true)).addStringOption(o=>o.setName('option2').setDescription('Second option').setMaxLength(80).setRequired(true)).addStringOption(o=>o.setName('option3').setDescription('Third option').setMaxLength(80)).addStringOption(o=>o.setName('option4').setDescription('Fourth option').setMaxLength(80)).addStringOption(o=>o.setName('option5').setDescription('Fifth option').setMaxLength(80)),
- new SlashCommandBuilder().setName('confess').setDescription('Submit and moderate server confessions').addSubcommand(s=>s.setName('post').setDescription('Open the confession form')).addSubcommand(s=>s.setName('set').setDescription('Set confession channel').addChannelOption(o=>o.setName('channel').setDescription('Confession channel').addChannelTypes(ChannelType.GuildText).setRequired(true))).addSubcommand(s=>s.setName('block').setDescription('Block a word or phrase').addStringOption(o=>o.setName('word').setDescription('Word or phrase').setMaxLength(80).setRequired(true))).addSubcommand(s=>s.setName('unblock').setDescription('Unblock a word or phrase').addStringOption(o=>o.setName('word').setDescription('Word or phrase').setMaxLength(80).setRequired(true))).addSubcommand(s=>s.setName('remove').setDescription('Remove a confession by moderation reference').addStringOption(o=>o.setName('reference').setDescription('Confession reference number, e.g. 7').setRequired(true))).addSubcommand(s=>s.setName('blacklist').setDescription('Block a member from confessing').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true))).addSubcommand(s=>s.setName('unblacklist').setDescription('Unblock a member from confessing').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true))),
+ new SlashCommandBuilder().setName('confess').setDescription('Submit and moderate server confessions').addSubcommand(s=>s.setName('post').setDescription('Open the confession form')).addSubcommand(s=>s.setName('set').setDescription('Set confession channel').addChannelOption(o=>o.setName('channel').setDescription('Confession channel').addChannelTypes(ChannelType.GuildText).setRequired(true))).addSubcommand(s=>s.setName('block').setDescription('Block a word or phrase').addStringOption(o=>o.setName('word').setDescription('Word or phrase').setMaxLength(80).setRequired(true))).addSubcommand(s=>s.setName('unblock').setDescription('Unblock a word or phrase').addStringOption(o=>o.setName('word').setDescription('Word or phrase').setMaxLength(80).setRequired(true))).addSubcommand(s=>s.setName('remove').setDescription('Remove a confession by moderation reference').addStringOption(o=>o.setName('reference').setDescription('Confession reference number, e.g. 7').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason for removal').setMaxLength(300))).addSubcommand(s=>s.setName('blacklist').setDescription('Block a member from confessing').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true))).addSubcommand(s=>s.setName('unblacklist').setDescription('Unblock a member from confessing').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true))).addSubcommand(s=>s.setName('blacklists').setDescription('View users blocked from submitting confessions')).addSubcommand(s=>s.setName('blackliststatus').setDescription('Check whether a member is confession-blacklisted').addUserOption(o=>o.setName('user').setDescription('Member to check').setRequired(true))).addSubcommand(s=>s.setName('search').setDescription('Look up a confession by moderation reference').addStringOption(o=>o.setName('reference').setDescription('Reference number, e.g. 7').setRequired(true))),
  new SlashCommandBuilder().setName('clear').setDescription('Bulk-delete messages with optional filters').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageMessages).addIntegerOption(o=>o.setName('amount').setDescription('Maximum messages to scan (1-100)').setMinValue(1).setMaxValue(100).setRequired(true)).addUserOption(o=>o.setName('user').setDescription('Only messages from this user')).addStringOption(o=>o.setName('contains').setDescription('Only messages containing this text').setMaxLength(100)).addBooleanOption(o=>o.setName('bots_only').setDescription('Only delete bot messages')),
  new SlashCommandBuilder().setName('cases').setDescription('View a member moderation case history').addUserOption(o=>o.setName('user').setDescription('Member to inspect').setRequired(true)),
  new SlashCommandBuilder().setName('history').setDescription('Show a member moderation history').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
@@ -441,6 +441,36 @@ client.on('messageReactionRemove',async(reaction,user)=>{
   }catch(e){console.error('Skull reaction remove failed:',e?.message||e);}
 });
 
+function activeConfessionMax(cfg){return Object.entries(cfg.confessionRecords||{}).reduce((max,[ref,record])=>/^\d+$/.test(ref)&&!record?.deleted?Math.max(max,Number(ref)):max,0);}
+function refreshConfessionCounter(cfg){cfg.confessionCount=activeConfessionMax(cfg);return cfg.confessionCount;}
+async function updateConfessionAudit(guild,cfg,record){
+  if(!record?.auditChannelId||!record?.auditMessageId)return;
+  const channel=await guild.channels.fetch(record.auditChannelId).catch(()=>null);
+  const message=channel?.isTextBased()?await channel.messages.fetch(record.auditMessageId).catch(()=>null):null;
+  if(!message)return;
+  const status=record.status||'pending';
+  const details=[record.removalReason?'**Removal reason:** '+record.removalReason:null,record.lastAction?'**Last action:** '+record.lastAction:null,record.reports?.length?'**Reports:** '+record.reports.length+' report(s)\n'+record.reports.slice(-3).map(x=>'• '+String(x.reason||'No reason supplied').slice(0,180)+' — <@'+x.userId+'>').join('\n'):null].filter(Boolean).join('\n');
+  const embed=new EmbedBuilder().setColor(status==='removed'?0xed4245:status==='reported'?0xe0a33a:status==='approved'?0x57a773:0x92979f).setTitle('Confession #'+record.reference+' submitted').setDescription((record.auditDescription||'')+'\n**Review status:** **'+status.toUpperCase()+'**'+(details?'\n\n'+details:'')).setTimestamp(new Date(record.createdAt||Date.now()));
+  const row=new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('confess:mod:remove:'+record.reference).setLabel('Remove confession').setStyle(ButtonStyle.Danger).setDisabled(!!record.deleted),
+    new ButtonBuilder().setCustomId('confess:mod:blacklist:'+record.reference).setLabel(record.blacklisted?'User blacklisted':'Blacklist user').setStyle(ButtonStyle.Secondary).setDisabled(!!record.blacklisted),
+    new ButtonBuilder().setCustomId('confess:mod:approve:'+record.reference).setLabel(status==='approved'?'Approved':'Mark approved').setStyle(ButtonStyle.Success).setDisabled(!!record.deleted||status==='approved')
+  );
+  await message.edit({embeds:[embed],components:[row],allowedMentions:{parse:[]}}).catch(()=>{});
+}
+async function removeConfession(guild,cfg,reference,moderatorId,reason){
+  const record=cfg.confessionRecords?.[reference];
+  if(!record||record.deleted)return {ok:false,message:'That confession reference was not found or has already been removed.'};
+  const channel=await guild.channels.fetch(record.channelId).catch(()=>null);
+  const message=channel?.isTextBased()?await channel.messages.fetch(record.messageId).catch(()=>null):null;
+  if(!message)return {ok:false,message:'I could not find the confession message. It may already have been deleted.'};
+  const deleted=await message.delete().then(()=>true).catch(()=>false);
+  if(!deleted)return {ok:false,message:'I could not delete that confession. Check Chug has Manage Messages.'};
+  record.deleted=true;record.status='removed';record.removalReason=String(reason||'No reason provided').slice(0,300);record.lastAction='Removed by <@'+moderatorId+'> at <t:'+Math.floor(Date.now()/1000)+':F>';
+  delete cfg.confessionOwners?.[record.messageId];delete cfg.skullReactionAwards?.[record.messageId];
+  refreshConfessionCounter(cfg);saveData();await updateConfessionAudit(guild,cfg,record);
+  return {ok:true,message:'Confession #'+reference+' removed.'};
+}
 function confessionChoiceRow(){
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('confess:choose:anonymous').setLabel('Anonymous').setStyle(ButtonStyle.Secondary),
@@ -494,32 +524,45 @@ async function handleConfessionSubmission(i,reveal,raw,image){
     imageName='confession-image.'+extension;
     files.push(new AttachmentBuilder(imageBuffer,{name:imageName}));
   }
-  cfg.confessionCount=(Number(cfg.confessionCount)||0)+1;
-  const confessionNumber=cfg.confessionCount;
-  saveData(); // Reserve the reference permanently so it is never reused, even if posting fails.
+  const confessionNumber=refreshConfessionCounter(cfg)+1;
+  cfg.confessionCount=confessionNumber;
+  saveData();
   const embed=new EmbedBuilder().setColor(UI.panel).setTitle('Confession #'+confessionNumber).setTimestamp();
   if(safeMessage)embed.setDescription(safeMessage);
   if(imageName)embed.setImage('attachment://'+imageName);
   if(reveal)embed.addFields({name:'Submitted by',value:'<@'+i.user.id+'>'}).setThumbnail(i.user.displayAvatarURL({size:256,dynamic:true}));
   const row=new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('confess:start').setLabel('Post a confession').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId('confess:delete').setLabel('Remove confession').setStyle(ButtonStyle.Secondary)
+    new ButtonBuilder().setCustomId('confess:delete').setLabel('Remove confession').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('confess:report:'+confessionNumber).setLabel('Report confession').setStyle(ButtonStyle.Secondary)
   );
   const posted=await channel.send({embeds:[embed],files,components:[row],allowedMentions:{parse:[]}});
   cfg.confessionOwners[posted.id]=i.user.id;cfg.confessionCooldowns[i.user.id]=now;
-  cfg.confessionRecords[String(confessionNumber)]={channelId:channel.id,messageId:posted.id,userId:i.user.id,deleted:false,blacklisted:false};saveData();
+  cfg.confessionRecords[String(confessionNumber)]={reference:String(confessionNumber),channelId:channel.id,messageId:posted.id,userId:i.user.id,deleted:false,blacklisted:false,status:'pending',reports:[],createdAt:new Date().toISOString()};saveData();
   const auditChannel=cfg.auditChannelId?await i.guild.channels.fetch(cfg.auditChannelId).catch(()=>null):null;
   if(auditChannel?.isTextBased()){
-    const logEmbed=new EmbedBuilder().setColor(0x92979f).setTitle('Confession #'+confessionNumber+' submitted').setDescription('**Moderation reference:** `#'+confessionNumber+'`\n**Submitter:** <@'+i.user.id+'> (`'+i.user.id+'`)\n**Confession:** <#'+channel.id+'> · https://discord.com/channels/'+i.guild.id+'/'+channel.id+'/'+posted.id+'\n**Identity public:** '+(reveal?'Yes':'No')+'\n**Image attached:** '+(image?'Yes':'No')).setTimestamp();
-    const modRow=new ActionRowBuilder().addComponents(
+    const auditDescription='**Moderation reference:** `#'+confessionNumber+'`\n**Submitter:** <@'+i.user.id+'> (`'+i.user.id+'`)\n**Confession:** <#'+channel.id+'> · https://discord.com/channels/'+i.guild.id+'/'+channel.id+'/'+posted.id+'\n**Identity public:** '+(reveal?'Yes':'No')+'\n**Image attached:** '+(image?'Yes':'No');
+    const auditMessage=await auditChannel.send({embeds:[new EmbedBuilder().setColor(0x92979f).setTitle('Confession #'+confessionNumber+' submitted').setDescription(auditDescription+'\n**Review status:** **PENDING**').setTimestamp()],components:[new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('confess:mod:remove:'+confessionNumber).setLabel('Remove confession').setStyle(ButtonStyle.Danger),
-      new ButtonBuilder().setCustomId('confess:mod:blacklist:'+confessionNumber).setLabel('Blacklist user').setStyle(ButtonStyle.Secondary)
-    );
-    await auditChannel.send({embeds:[logEmbed],components:[modRow],allowedMentions:{parse:[]}}).catch(()=>{});
+      new ButtonBuilder().setCustomId('confess:mod:blacklist:'+confessionNumber).setLabel('Blacklist user').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('confess:mod:approve:'+confessionNumber).setLabel('Mark approved').setStyle(ButtonStyle.Success)
+    )],allowedMentions:{parse:[]}}).catch(()=>null);
+    const savedRecord=cfg.confessionRecords[String(confessionNumber)];
+    if(savedRecord){savedRecord.auditChannelId=auditChannel.id;savedRecord.auditMessageId=auditMessage?.id||null;savedRecord.auditDescription=auditDescription;saveData();}
   }
   return i.reply({content:reveal?'Your confession has been posted with your identity revealed.':'Your confession has been posted anonymously. Only server staff can see who submitted it.',ephemeral:true});
 }
 
+client.on('messageDelete',async message=>{
+  if(!message.guild)return;
+  const cfg=getConfig(message.guild.id);
+  const found=Object.entries(cfg.confessionRecords||{}).find(([,record])=>record.messageId===message.id&&!record.deleted);
+  if(!found)return;
+  const [reference,record]=found;
+  record.deleted=true;record.status='removed';record.removalReason='Message deleted outside Chug moderation controls.';record.lastAction='Deletion detected automatically';
+  delete cfg.confessionOwners?.[message.id];delete cfg.skullReactionAwards?.[message.id];
+  refreshConfessionCounter(cfg);saveData();await updateConfessionAudit(message.guild,cfg,record);
+});
 client.on('interactionCreate',async i=>{
   console.log('[interaction] received:',i.id,i.type,i.isChatInputCommand()?i.commandName:'non-command');
   if(!i.inGuild())return;
@@ -555,31 +598,68 @@ client.on('interactionCreate',async i=>{
       const uploaded=i.fields.getUploadedFiles('image');
       return await handleConfessionSubmission(i,reveal,raw,uploaded?.first()||null);
     }
+    if(i.isModalSubmit()&&i.customId.startsWith('confess:report-submit:')){
+      const reference=i.customId.split(':').pop(),record=cfg.confessionRecords?.[reference];
+      if(!record||record.deleted)return i.reply({content:'That confession is no longer available to report.',ephemeral:true});
+      record.reports??=[];if(record.reports.some(x=>x.userId===i.user.id))return i.reply({content:'You have already reported this confession.',ephemeral:true});
+      const reason=(i.fields.getTextInputValue('reason')||'').trim().slice(0,300);
+      record.reports.push({userId:i.user.id,reason,at:new Date().toISOString()});record.status='reported';record.lastAction='Reported by <@'+i.user.id+'> at <t:'+Math.floor(Date.now()/1000)+':F>';
+      saveData();await updateConfessionAudit(i.guild,cfg,record);
+      return i.reply({content:'Your report for confession #'+reference+' has been sent to the moderation team.',ephemeral:true});
+    }
+    if(i.isModalSubmit()&&i.customId.startsWith('confess:remove-submit:')){
+      if(!canManageServer(i.member))return i.reply({content:'You need Manage Server to remove confessions.',ephemeral:true});
+      const reference=i.customId.split(':').pop(),reason=(i.fields.getTextInputValue('reason')||'').trim();
+      const result=await removeConfession(i.guild,cfg,reference,i.user.id,reason);
+      return i.reply({content:result.message,ephemeral:true});
+    }
+    if(i.isButton()&&i.customId.startsWith('confess:report:')){
+      const reference=i.customId.split(':').pop(),record=cfg.confessionRecords?.[reference];
+      if(!record||record.deleted)return i.reply({content:'That confession is no longer available to report.',ephemeral:true});
+      if(record.reports?.some(x=>x.userId===i.user.id))return i.reply({content:'You have already reported this confession.',ephemeral:true});
+      const modal=new ModalBuilder().setCustomId('confess:report-submit:'+reference).setTitle('Report confession #'+reference);
+      modal.addLabelComponents(new LabelBuilder().setLabel('Why are you reporting this?').setDescription('Only moderators will see your reason.').setTextInputComponent(new TextInputBuilder().setCustomId('reason').setStyle(TextInputStyle.Paragraph).setMaxLength(300).setRequired(true).setPlaceholder('Explain the concern...')));
+      return i.showModal(modal);
+    }
     if(i.isButton()&&i.customId.startsWith('confess:mod:')){
       if(!canManageServer(i.member))return i.reply({content:'You need Manage Server to use confession moderation controls.',ephemeral:true});
-      const [, , action, reference]=i.customId.split(':');
-      const record=cfg.confessionRecords?.[reference];
+      const [, , action, reference]=i.customId.split(':'),record=cfg.confessionRecords?.[reference];
       if(!record)return i.reply({content:'That confession reference could not be found.',ephemeral:true});
       if(action==='remove'){
         if(record.deleted)return i.reply({content:'Confession #'+reference+' has already been removed.',ephemeral:true});
-        const targetChannel=await i.guild.channels.fetch(record.channelId).catch(()=>null);
-        const targetMessage=targetChannel?.isTextBased()?await targetChannel.messages.fetch(record.messageId).catch(()=>null):null;
-        if(!targetMessage)return i.reply({content:'The confession message could not be found. It may already have been deleted.',ephemeral:true});
-        const deleted=await targetMessage.delete().then(()=>true).catch(()=>false);
-        if(!deleted)return i.reply({content:'Could not remove the confession. Check Chug has Manage Messages.',ephemeral:true});
-        record.deleted=true;delete cfg.confessionOwners[record.messageId];delete cfg.skullReactionAwards?.[record.messageId];saveData();
-        const disabled=i.message.components.map(row=>new ActionRowBuilder().addComponents(row.components.map(component=>ButtonBuilder.from(component).setDisabled(true))));
-        await i.message.edit({components:disabled}).catch(()=>{});
-        return i.reply({content:'Confession #'+reference+' removed.',ephemeral:true});
+        return i.reply({content:'Remove confession #'+reference+'? This will delete the public post. You can provide a reason in the next step.',components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('confess:confirm-remove:'+reference).setLabel('Continue').setStyle(ButtonStyle.Danger),new ButtonBuilder().setCustomId('confess:cancel').setLabel('Cancel').setStyle(ButtonStyle.Secondary))],ephemeral:true});
       }
       if(action==='blacklist'){
         if(record.blacklisted||cfg.confessionBlacklist?.[record.userId])return i.reply({content:'The submitter of confession #'+reference+' is already blacklisted.',ephemeral:true});
-        cfg.confessionBlacklist??={};cfg.confessionBlacklist[record.userId]=true;record.blacklisted=true;saveData();
-        const disabled=i.message.components.map(row=>new ActionRowBuilder().addComponents(row.components.map(component=>ButtonBuilder.from(component).setDisabled(true))));
-        await i.message.edit({components:disabled}).catch(()=>{});
-        return i.reply({content:'The submitter of confession #'+reference+' has been blacklisted from submitting confessions.',ephemeral:true});
+        return i.reply({content:'Blacklist the submitter of confession #'+reference+'? They will no longer be able to submit confessions.',components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('confess:confirm-blacklist:'+reference).setLabel('Confirm blacklist').setStyle(ButtonStyle.Danger),new ButtonBuilder().setCustomId('confess:cancel').setLabel('Cancel').setStyle(ButtonStyle.Secondary))],ephemeral:true});
+      }
+      if(action==='approve'){
+        if(record.deleted)return i.reply({content:'A removed confession cannot be approved.',ephemeral:true});
+        if(record.status==='approved')return i.reply({content:'Confession #'+reference+' is already approved.',ephemeral:true});
+        record.status='approved';record.approvedBy=i.user.id;record.approvedAt=new Date().toISOString();record.lastAction='Approved by <@'+i.user.id+'> at <t:'+Math.floor(Date.now()/1000)+':F>';
+        saveData();await updateConfessionAudit(i.guild,cfg,record);
+        return i.reply({content:'Confession #'+reference+' marked as approved.',ephemeral:true});
       }
     }
+    if(i.isButton()&&i.customId.startsWith('confess:confirm-remove:')){
+      if(!canManageServer(i.member))return i.reply({content:'You need Manage Server to remove confessions.',ephemeral:true});
+      const reference=i.customId.split(':').pop(),record=cfg.confessionRecords?.[reference];
+      if(!record||record.deleted)return i.reply({content:'That confession is no longer available.',ephemeral:true});
+      const modal=new ModalBuilder().setCustomId('confess:remove-submit:'+reference).setTitle('Remove confession #'+reference);
+      modal.addLabelComponents(new LabelBuilder().setLabel('Removal reason').setDescription('This reason is recorded in the private moderation log.').setTextInputComponent(new TextInputBuilder().setCustomId('reason').setStyle(TextInputStyle.Paragraph).setMaxLength(300).setRequired(false).setPlaceholder('No reason provided...')));
+      return i.showModal(modal);
+    }
+    if(i.isButton()&&i.customId.startsWith('confess:confirm-blacklist:')){
+      if(!canManageServer(i.member))return i.reply({content:'You need Manage Server to blacklist confession users.',ephemeral:true});
+      const reference=i.customId.split(':').pop(),record=cfg.confessionRecords?.[reference];
+      if(!record)return i.reply({content:'That confession reference could not be found.',ephemeral:true});
+      if(record.blacklisted||cfg.confessionBlacklist?.[record.userId])return i.reply({content:'This user is already blacklisted.',ephemeral:true});
+      cfg.confessionBlacklist??={};cfg.confessionBlacklist[record.userId]=true;record.blacklisted=true;
+      record.lastAction='Submitter blacklisted by <@'+i.user.id+'> at <t:'+Math.floor(Date.now()/1000)+':F>';
+      saveData();await updateConfessionAudit(i.guild,cfg,record);
+      return i.reply({content:'The submitter of confession #'+reference+' has been blacklisted from submitting confessions.',ephemeral:true});
+    }
+    if(i.isButton()&&i.customId==='confess:cancel')return i.update({content:'Moderation action cancelled.',components:[]});
     if(i.isButton()&&(i.customId==='confess:choose:anonymous'||i.customId==='confess:choose:reveal')){
       const error=await confessionEntryError(i.guild,i.user);
       if(error)return i.reply({content:error,ephemeral:true});
@@ -592,7 +672,9 @@ client.on('interactionCreate',async i=>{
     }
     if(i.isButton()&&i.customId==='confess:delete'){
       if(!i.memberPermissions?.has(PermissionsBitField.Flags.ManageMessages))return i.reply({content:'You need Manage Messages to remove a confession.',ephemeral:true});
-      const cfg=getConfig(i.guild.id);delete cfg.confessionOwners?.[i.message.id];delete cfg.skullReactionAwards?.[i.message.id];saveData();await i.message.delete().catch(()=>{});return i.reply({content:'Confession removed.',ephemeral:true}).catch(()=>{});
+      const match=Object.entries(cfg.confessionRecords||{}).find(([,record])=>record.messageId===i.message.id);
+      if(match){const result=await removeConfession(i.guild,cfg,match[0],i.user.id,'Removed by staff using the confession post button.');return i.reply({content:result.message,ephemeral:true}).catch(()=>{});}
+      delete cfg.confessionOwners?.[i.message.id];delete cfg.skullReactionAwards?.[i.message.id];saveData();await i.message.delete().catch(()=>{});return i.reply({content:'Confession removed.',ephemeral:true}).catch(()=>{});
     }
     if(i.isButton()&&i.customId.startsWith('poll:')){
       const [,pollId,indexText]=i.customId.split(':'),poll=globalThis.__chugPolls?.get(pollId),index=Number(indexText);
@@ -726,13 +808,25 @@ client.on('interactionCreate',async i=>{
         if(!/^\\d+$/.test(reference))return i.reply({content:'Enter a valid confession reference, such as `7`.',ephemeral:true});
         const record=cfg.confessionRecords?.[reference];
         if(!record||record.deleted)return i.reply({content:'That confession reference was not found or has already been removed.',ephemeral:true});
-        const channel=await i.guild.channels.fetch(record.channelId).catch(()=>null);
-        const message=channel?.isTextBased()?await channel.messages.fetch(record.messageId).catch(()=>null):null;
-        if(!message)return i.reply({content:'I could not find the confession message for that reference.',ephemeral:true});
-        const deleted=await message.delete().then(()=>true).catch(()=>false);
-        if(!deleted)return i.reply({content:'I could not delete that confession. Check Chug has Manage Messages.',ephemeral:true});
-        record.deleted=true;delete cfg.confessionOwners[message.id];delete cfg.skullReactionAwards?.[message.id];saveData();
-        return i.reply({content:'Confession #'+reference+' removed.',ephemeral:true});
+        return i.reply({content:'Confirm removal of confession #'+reference+'?',components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('confess:confirm-remove:'+reference).setLabel('Continue').setStyle(ButtonStyle.Danger),new ButtonBuilder().setCustomId('confess:cancel').setLabel('Cancel').setStyle(ButtonStyle.Secondary))],ephemeral:true});
+      }
+      if(sub==='blacklists'){
+        if(!await modOnly())return;
+        const ids=Object.keys(cfg.confessionBlacklist||{}).filter(id=>cfg.confessionBlacklist[id]);
+        return i.reply({content:ids.length?'**Blacklisted confession submitters**\n'+ids.slice(0,40).map(id=>'• <@'+id+'> (`'+id+'`)').join('\n'):'No users are currently blacklisted.',ephemeral:true,allowedMentions:{parse:[]}});
+      }
+      if(sub==='blackliststatus'){
+        if(!await modOnly())return;
+        const target=i.options.getUser('user',true),blocked=!!cfg.confessionBlacklist?.[target.id];
+        return i.reply({content:target.tag+' is '+(blocked?'**blacklisted** from submitting confessions.':'**not blacklisted** from submitting confessions.'),ephemeral:true});
+      }
+      if(sub==='search'){
+        if(!await modOnly())return;
+        const reference=i.options.getString('reference',true).trim().replace(/^#/, ''),record=cfg.confessionRecords?.[reference];
+        if(!record)return i.reply({content:'No confession found for reference #'+reference+'.',ephemeral:true});
+        const status=record.status||(record.deleted?'removed':'pending');
+        const embed=new EmbedBuilder().setColor(status==='removed'?0xed4245:status==='reported'?0xe0a33a:status==='approved'?0x57a773:UI.panel).setTitle('Confession #'+reference).setDescription('**Status:** '+status.toUpperCase()+'\n**Submitter:** <@'+record.userId+'>\n**Post:** https://discord.com/channels/'+i.guild.id+'/'+record.channelId+'/'+record.messageId+'\n**Reports:** '+(record.reports?.length||0)+'\n**Blacklisted:** '+(record.blacklisted?'Yes':'No')+(record.removalReason?'\n**Removal reason:** '+record.removalReason:'')).setTimestamp(new Date(record.createdAt||Date.now()));
+        return i.reply({embeds:[embed],ephemeral:true,allowedMentions:{parse:[]}});
       }
       const error=await confessionEntryError(i.guild,i.user);
       if(error)return i.reply({content:error,ephemeral:true});
