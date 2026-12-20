@@ -227,7 +227,7 @@ export function startDashboard(client, getSettings) {
           if (!/^image\/(png|jpeg|gif|webp|avif)$/i.test(contentType)) return send(res, 415, { error: 'The attachment is not a supported image' });
           const bytes = Buffer.from(await upstream.arrayBuffer());
           const extension = ({'image/jpeg':'jpg','image/png':'png','image/gif':'gif','image/webp':'webp','image/avif':'avif'})[contentType.toLowerCase()] || 'img';
-          return send(res, 200, bytes, contentType, { 'Content-Disposition': 'attachment; filename="chug-log-' + event.id.replace(/[^a-z0-9_-]/gi, '') + '.' + extension });
+          return send(res, 200, bytes, contentType, { 'Content-Disposition': 'attachment; filename="chug-log-' + event.id.replace(/[^a-z0-9_-]/gi, '') + '.' + extension + '"' });
         }
       }
       if (url.pathname === '/api/logs' || url.pathname === '/api/logs/export') {
