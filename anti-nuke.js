@@ -171,11 +171,25 @@ export async function handleAntiNukeCommand(i) {
   if (action === 'on') {
     if (c.enabled) return i.reply({ content: '🛡️ Chug anti-nuke is already enabled.', ephemeral: true });
     if (!c.logChannelId) return i.reply({ content: 'Set the audit log channel with /logs before enabling anti-nuke.', ephemeral: true });
-    c.enabled = true; save();
     const channel = await i.guild.channels.fetch(c.logChannelId).catch(() => null);
-    if (channel?.isTextBased()) await channel.send({ content: '@everyone **Chug Anti-Nuke is now enabled.** Server protection is active.', allowedMentions: { parse: ['everyone'] } }).catch(() => {});
-    await log(i.guild, 'Anti-nuke enabled', 'Protection is active. Thresholds: bans/kicks 5, channel deletes 3, channel creates 5 (within 10 seconds); role changes, webhooks and bot additions are logged.', 0x57b77a);
-    return i.reply({ content: '🛡️ Chug anti-nuke is now enabled. Activation alert sent to the audit channel.', ephemeral: true });
+    if (!channel?.isTextBased() || !channel.send) {
+      return i.reply({ content: 'The configured audit channel is missing or is not a text channel. Set it again with /logs.', ephemeral: true });
+    }
+    try {
+      await channel.send({
+        content: '**Chug Anti-Nuke is being enabled.** Protection events will be logged here.',
+        allowedMentions: { parse: [] }
+      });
+    } catch (error) {
+      return i.reply({
+        content: 'I could not send to the audit channel, so anti-nuke was not enabled. Check Chug has View Channel and Send Messages permissions. (' + (error?.message || 'send failed') + ')',
+        ephemeral: true
+      });
+    }
+    c.enabled = true;
+    save();
+    await log(i.guild, 'Anti-nuke enabled', 'Protection is active. Ban/kick, channel, and role thresholds are shown in /nuke status. Join bursts and webhook changes are logged for review.', 0x57b77a);
+    return i.reply({ content: '🛡️ Chug anti-nuke is now enabled. The audit channel was checked successfully.', ephemeral: true });
   }
   if (action === 'off') {
     c.enabled = false; save();
