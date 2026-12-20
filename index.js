@@ -286,62 +286,60 @@ function skullboardEmbed(guild,viewerId){
     ;
 }
 async function renderSkullLeaderboardCard(guild,viewerId,page=0){
-  const cfg=getConfig(guild.id);
-  const winsPage=page===1;
+  const cfg=getConfig(guild.id),winsPage=page===1;
   const source=winsPage?(cfg.skullBattleRecords||{}):(cfg.skulls||{});
-  const rankings=Object.entries(source)
-    .map(([uid,value])=>({uid,total:Number(winsPage?(value?.wins||0):value)||0}))
-    .filter(x=>Number.isFinite(x.total)&&x.total>0)
-    .sort((a,b)=>b.total-a.total||a.uid.localeCompare(b.uid))
-    .slice(0,10);
-  const width=1200,height=900;
-  const fmt=n=>Number(n||0).toLocaleString('en-US');
-  const all=Object.entries(source).map(([uid,value])=>({uid,total:Number(winsPage?(value?.wins||0):value)||0})).filter(x=>x.total>0).sort((a,b)=>b.total-a.total||a.uid.localeCompare(b.uid));
-  const viewerRank=all.findIndex(x=>x.uid===viewerId)+1;
-  const viewer=await client.users.fetch(viewerId).catch(()=>null);
-  let viewerAvatar='';
-  if(viewer){
-    try{const response=await fetch(viewer.displayAvatarURL({extension:'png',size:128}));if(response.ok)viewerAvatar=Buffer.from(await response.arrayBuffer()).toString('base64');}catch{}
-  }
-  const rows=[];
+  const all=Object.entries(source).map(([uid,value])=>({uid,total:Number(winsPage?(value?.wins||0):value)||0})).filter(x=>Number.isFinite(x.total)&&x.total>0).sort((a,b)=>b.total-a.total||a.uid.localeCompare(b.uid));
+  const rankings=all.slice(0,10),viewerRank=all.findIndex(x=>x.uid===viewerId)+1;
+  const fmt=n=>Number(n||0).toLocaleString('en-US'),width=1200,height=900;
+  const rows=[],avatarLayers=[];
+  const circleMask=Buffer.from('<svg width="48" height="48"><circle cx="24" cy="24" r="24" fill="white"/></svg>');
   for(let index=0;index<rankings.length;index++){
     const entry=rankings[index];
     let member=guild.members.cache.get(entry.uid)||null;
     if(!member)member=await guild.members.fetch(entry.uid).catch(()=>null);
-    let user=member?.user||await client.users.fetch(entry.uid).catch(()=>null);
+    const user=member?.user||await client.users.fetch(entry.uid).catch(()=>null);
     const name=svgEscape(member?.displayName||user?.globalName||user?.username||('User '+entry.uid.slice(-4)));
-    let avatar='';
-    if(user){try{const response=await fetch(user.displayAvatarURL({extension:'png',size:96}));if(response.ok)avatar=Buffer.from(await response.arrayBuffer()).toString('base64');}catch{}}
-    const y=218+index*62;
+    const y=218+index*62,avatarTop=y-39;
     rows.push(`
       <rect x="64" y="${y-42}" width="1072" height="54" rx="14" fill="${index===0?'#242932':'#171A1F'}" stroke="${index===0?'#626B78':'#30343A'}" stroke-width="1.5"/>
       <circle cx="112" cy="${y-15}" r="20" fill="#30343A"/>
       ${vectorText('#'+(index+1),112,y-9,15,'#F5F5F5','middle',0,'bold',42)}
-      ${avatar?`<clipPath id="rankAvatar${index}"><circle cx="174" cy="${y-15}" r="21"/></clipPath><image href="data:image/png;base64,${avatar}" x="153" y="${y-36}" width="42" height="42" clip-path="url(#rankAvatar${index})"/>`:`<circle cx="174" cy="${y-15}" r="21" fill="#30343A"/>`}
-      ${vectorText(name,214,y-8,22,'#F5F5F5','start',0,'medium',610)}
+      <circle cx="178" cy="${y-15}" r="24" fill="#30343A"/>
+      ${vectorText(name,218,y-8,22,'#F5F5F5','start',0,'medium',610)}
       ${vectorText(fmt(entry.total)+(winsPage?' WINS':' SKULLS'),1098,y-8,19,'#C8CDD4','end',0,'bold',240)}
     `);
+    if(user){
+      try{
+        const response=await fetch(user.displayAvatarURL({extension:'png',size:96}));
+        if(response.ok){
+          const raw=Buffer.from(await response.arrayBuffer());
+          const avatar=await sharp(raw).resize(48,48,{fit:'cover'}).composite([{input:circleMask,blend:'dest-in'}]).png().toBuffer();
+          avatarLayers.push({input:avatar,left:154,top:avatarTop});
+        }
+      }catch(error){console.warn('[skulltop] avatar fetch failed for',entry.uid,error?.message||error);}
+    }
   }
+  const viewer=await client.users.fetch(viewerId).catch(()=>null);
+  let viewerAvatarLayer=null;
+  if(viewer){try{const response=await fetch(viewer.displayAvatarURL({extension:'png',size:128}));if(response.ok){const raw=Buffer.from(await response.arrayBuffer()),mask=Buffer.from('<svg width="76" height="76"><circle cx="38" cy="38" r="38" fill="white"/></svg>'),avatar=await sharp(raw).resize(76,76,{fit:'cover'}).composite([{input:mask,blend:'dest-in'}]).png().toBuffer();viewerAvatarLayer={input:avatar,left:1052,top:53};}}catch{}}
   const empty=rankings.length===0?vectorText(winsPage?'No farming wins have been recorded yet.':'No skulls have been earned yet.',600,460,25,'#92979F','middle',0,'medium',900):'';
-  const heading=winsPage?'MOST WINS IN '+guild.name.toUpperCase():'TOP 10 IN '+guild.name.toUpperCase();
+  const heading=(winsPage?'MOST WINS IN ':'TOP 10 IN ')+guild.name.toUpperCase();
   const sub=winsPage?'SKULL FARMING WINS':'SKULL COUNT';
   const footer=viewerRank>0?'YOUR RANK  #'+viewerRank:'YOUR RANK  UNRANKED';
-  const avatarMarkup=viewerAvatar?`<clipPath id="viewerAvatar"><circle cx="1090" cy="91" r="38"/></clipPath><image href="data:image/png;base64,${viewerAvatar}" x="1052" y="53" width="76" height="76" clip-path="url(#viewerAvatar)"/>`:'<circle cx="1090" cy="91" r="38" fill="#30343A"/>';
   const svg=`<svg width="${width}" height="${height}" viewBox="0 0 1200 900" xmlns="http://www.w3.org/2000/svg">
     <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#08090B"/><stop offset="1" stop-color="#171B21"/></linearGradient><linearGradient id="line" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#737D8B"/><stop offset="1" stop-color="#E5E8EC"/></linearGradient></defs>
-    <rect width="1200" height="900" rx="28" fill="url(#bg)"/>
-    <rect x="2" y="2" width="1196" height="896" rx="26" fill="none" stroke="#30343A" stroke-width="2"/>
+    <rect width="1200" height="900" rx="28" fill="url(#bg)"/><rect x="2" y="2" width="1196" height="896" rx="26" fill="none" stroke="#30343A" stroke-width="2"/>
     ${vectorText(heading,64,94,34,'#F5F5F5','start',0,'bold',930)}
-    ${avatarMarkup}
+    <circle cx="1090" cy="91" r="39" fill="#30343A"/>
     ${vectorText(sub,66,137,16,'#92979F','start',1.5,'medium',900)}
     <rect x="64" y="158" width="1072" height="3" rx="1.5" fill="url(#line)"/>
-    ${rows.join('')}
-    ${empty}
+    ${rows.join('')}${empty}
     <path d="M64 838H1136" stroke="#30343A" stroke-width="2"/>
     ${vectorText(footer,64,872,16,'#92979F','start',1.2,'medium',650)}
-    ${vectorText((page===0?'PAGE 1 / 2':'PAGE 2 / 2'),1136,872,16,'#92979F','end',1.2,'medium',300)}
+    ${vectorText(page===0?'PAGE 1 / 2':'PAGE 2 / 2',1136,872,16,'#92979F','end',1.2,'medium',300)}
   </svg>`;
-  return sharp(Buffer.from(svg)).png().toBuffer();
+  const layers=[...avatarLayers,...(viewerAvatarLayer?[viewerAvatarLayer]:[])];
+  return sharp(Buffer.from(svg)).composite(layers).png().toBuffer();
 }
 
 async function interactionLog(interaction,name,result='used'){
@@ -571,6 +569,20 @@ async function confessionEntryError(guild,user){
 }
 async function handleConfessionSubmission(i,reveal,raw,image){
   const cfg=getConfig(i.guild.id);
+  if(i.isButton()&&i.customId.startsWith('skulltop:page:')){
+    const [, ,ownerId,pageText]=i.customId.split(':');
+    if(i.user.id!==ownerId)return i.reply({content:'Only the person who opened this leaderboard can change its page.',ephemeral:true});
+    try{
+      await i.deferUpdate();
+      const page=Number(pageText)===1?1:0;
+      const png=await renderSkullLeaderboardCard(i.guild,ownerId,page);
+      const button=new ButtonBuilder().setCustomId('skulltop:page:'+ownerId+':'+(page===0?1:0)).setLabel(page===0?'Next page':'Previous page').setStyle(ButtonStyle.Secondary);
+      return await i.editReply({files:[new AttachmentBuilder(png,{name:'skull-leaderboard.png'})],attachments:[],components:[new ActionRowBuilder().addComponents(button)],allowedMentions:{parse:[]}});
+    }catch(error){
+      console.error('[skulltop] page update failed:',error?.stack||error);
+      return i.followUp({content:'Could not load that leaderboard page. Please try again.',ephemeral:true}).catch(()=>{});
+    }
+  }
   const channel=cfg.confessionChannelId?await i.guild.channels.fetch(cfg.confessionChannelId).catch(()=>null):null;
   if(!channel?.isTextBased())return i.reply({content:'Confessions are not configured yet. Ask a server manager to run /confess set first.',ephemeral:true});
   if(cfg.confessionBlacklist?.[i.user.id])return i.reply({content:'You are not allowed to submit confessions in this server.',ephemeral:true});
@@ -931,15 +943,6 @@ client.on('interactionCreate',async i=>{
       const msg=await i.channel.send({embeds:[embed],components:rows});
       globalThis.__chugPolls??=new Map();globalThis.__chugPolls.set(pollId,{guildId:i.guild.id,channelId:i.channel.id,messageId:msg.id,question,choices,counts,voters:new Set()});
       return i.reply({content:'Poll created.',ephemeral:true});
-    }
-    if(i.isButton()&&i.customId.startsWith('skulltop:page:')){
-      const [, ,ownerId,pageText]=i.customId.split(':');
-      if(i.user.id!==ownerId)return i.reply({content:'Only the person who opened this leaderboard can change its page.',ephemeral:true});
-      const page=Number(pageText)===1?1:0;
-      await i.deferUpdate();
-      const png=await renderSkullLeaderboardCard(i.guild,ownerId,page);
-      const button=new ButtonBuilder().setCustomId('skulltop:page:'+ownerId+':'+(page===0?1:0)).setLabel(page===0?'Next page':'Previous page').setStyle(ButtonStyle.Secondary);
-      return i.editReply({files:[new AttachmentBuilder(png,{name:'skull-leaderboard.png'})],components:[new ActionRowBuilder().addComponents(button)],allowedMentions:{parse:[]}});
     }
 
     if(!handledCommands.has(i.commandName))return i.reply({embeds:[serverEmbed(i.guild,'❌ Command unavailable','Unrecognized slash command.',0xed4245)],ephemeral:true}).catch(()=>{});
