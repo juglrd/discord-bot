@@ -1074,35 +1074,99 @@ if(i.commandName==='giveskulls'){
   }catch(e){await replyError(e);}
 });
 
-// Repeated-message spam protection. Tracks each member separately per channel.
+// Anti-spam: duplicate-message and rapid-flood protection.
 const duplicateMessageBuckets = new Map();
+const rapidMessageBuckets = new Map();
 const DUPLICATE_SPAM_WINDOW_MS = 8000;
 const DUPLICATE_SPAM_THRESHOLD = 5;
+const RAPID_SPAM_WINDOW_MS = 5000;
+const RAPID_SPAM_THRESHOLD = 9;
+const SPAM_TRACKING_TTL_MS = 30000;
+
 client.on('messageCreate', async message => {
   try {
     if (!message.guild || message.author.bot || message.webhookId || !message.member) return;
     const cfg = getConfig(message.guild.id);
     if (cfg.antiSpam === false) return;
     if (!message.channel?.isTextBased() || !message.channel.messages) return;
-    if (!message.guild.members.me?.permissionsIn(message.channel).has(PermissionsBitField.Flags.ManageMessages)) return;
 
-    const normalized = String(message.content || '').trim().replace(/\\s+/g, ' ').toLowerCase();
-    if (normalized.length < 2) return;
-    const key = message.guild.id + ':' + message.channel.id + ':' + message.author.id + ':' + normalized;
-    const now = Date.now();
-    const bucket = (duplicateMessageBuckets.get(key) || []).filter(entry => now - entry.createdAt <= DUPLICATE_SPAM_WINDOW_MS);
-    bucket.push({ message, createdAt: now });
-    duplicateMessageBuckets.set(key, bucket);
-
-    if (bucket.length < DUPLICATE_SPAM_THRESHOLD) return;
-    duplicateMessageBuckets.delete(key);
-    const duplicates = bucket.map(entry => entry.message);
-    if (duplicates.length >= 2) {
-      await message.channel.bulkDelete(duplicates, true);
-      console.log('[anti-spam] Deleted ' + duplicates.length + ' repeated messages from ' + message.author.id + ' in ' + message.guild.id);
+    const permissions = message.guild.members.me?.permissionsIn(message.channel);
+    if (!permissions?.has(PermissionsBitField.Flags.ManageMessages)) {
+      console.warn('[anti-spam] Cannot moderate in channel ' + message.channel.id + ': missing Manage Messages.');
+      return;
     }
+
+    const now = Date.now();
+    const memberKey = message.guild.id + ':' + message.channel.id + ':' + message.author.id;
+
+    // Keep the tracking maps bounded and remove expired message references.
+    for (const [key, entries] of duplicateMessageBuckets) {
+      const fresh = entries.filter(entry => now - entry.createdAt <= DUPLICATE_SPAM_WINDOW_MS);
+      if (fresh.length) duplicateMessageBuckets.set(key, fresh);
+      else duplicateMessageBuckets.delete(key);
+    }
+    for (const [key, entries] of rapidMessageBuckets) {
+      const fresh = entries.filter(entry => now - entry.createdAt <= RAPID_SPAM_WINDOW_MS);
+      if (fresh.length) rapidMessageBuckets.set(key, fresh);
+      else rapidMessageBuckets.delete(key);
+    }
+
+    const rapid = (rapidMessageBuckets.get(memberKey) || []).filter(entry => now - entry.createdAt <= RAPID_SPAM_WINDOW_MS);
+    rapid.push({ message, createdAt: now });
+    rapidMessageBuckets.set(memberKey, rapid);
+
+    const normalized = String(message.content || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+    let duplicates = [];
+    let reason = '';
+
+    if (normalized.length >= 2) {
+      const duplicateKey = memberKey + ':' + normalized;
+      const repeated = (duplicateMessageBuckets.get(duplicateKey) || []).filter(entry => now - entry.createdAt <= DUPLICATE_SPAM_WINDOW_MS);
+      repeated.push({ message, createdAt: now });
+      duplicateMessageBuckets.set(duplicateKey, repeated);
+      if (repeated.length >= DUPLICATE_SPAM_THRESHOLD) {
+        duplicates = repeated.map(entry => entry.message);
+        duplicateMessageBuckets.delete(duplicateKey);
+        reason = 'Repeated the same message ' + repeated.length + ' times within 8 seconds';
+      }
+    }
+
+    if (!duplicates.length && rapid.length >= RAPID_SPAM_THRESHOLD) {
+      duplicates = rapid.map(entry => entry.message);
+      rapidMessageBuckets.delete(memberKey);
+      reason = 'Sent ' + rapid.length + ' messages within 5 seconds';
+    }
+
+    if (!duplicates.length) return;
+
+    // Messages in these short windows are recent, so bulk deletion is supported.
+    const unique = [...new Map(duplicates.map(item => [item.id, item])).values()];
+    try {
+      await message.channel.bulkDelete(unique, true);
+      console.log('[anti-spam] Removed ' + unique.length + ' messages from ' + message.author.id + ' in ' + message.guild.id + '. ' + reason);
+    } catch (deleteError) {
+      console.error('[anti-spam] Bulk deletion failed; trying individual deletes:', deleteError?.message || deleteError);
+      const results = await Promise.allSettled(unique.map(item => item.delete()));
+      const deleted = results.filter(result => result.status === 'fulfilled').length;
+      console.log('[anti-spam] Individually removed ' + deleted + '/' + unique.length + ' messages from ' + message.author.id);
+    }
+
+    const log = new EmbedBuilder()
+      .setColor(0xd6a85c)
+      .setTitle('Spam detected')
+      .setDescription('Chug automatically removed a burst of messages.')
+      .addFields(
+        { name: 'Member', value: message.author.tag + ' (' + message.author.id + ')', inline: true },
+        { name: 'Channel', value: '<#' + message.channel.id + '>', inline: true },
+        { name: 'Messages removed', value: String(unique.length), inline: true },
+        { name: 'Detection', value: reason },
+        { name: 'Action', value: 'Messages deleted. No timeout or ban was applied.' }
+      )
+      .setTimestamp()
+      .setFooter({ text: message.guild.name + ' • Chug Anti-spam' });
+    await sendAuditLog(message.guild, log);
   } catch (error) {
-    console.error('[anti-spam] Repeated-message cleanup failed:', error?.message || error);
+    console.error('[anti-spam] Protection handler failed:', error?.stack || error);
   }
 });
 
