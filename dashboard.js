@@ -177,7 +177,9 @@ export function startDashboard(client, getSettings) {
           server: { name: widget?.name || guild?.name || 'Discord server', members: Number(widget?.members_count || guild?.memberCount || widget?.members?.length || 0), online: Number(widget?.presence_count || 0), channels: Array.isArray(widget?.channels) ? widget.channels.length : 0, widgetAvailable },
           bot: { online: Boolean(client.isReady()), uptime: process.uptime(), ping: Number.isFinite(client.ws.ping) ? Math.round(client.ws.ping) : 0, guilds: client.guilds.cache.size },
           moderation: { total: mods.length, counts, recent: events.filter(e => e.category === 'moderation').slice(0, 12) },
-          confessions: confessionStats,\n          skulls: skullStats,\n          events,
+          confessions: confessionStats,
+          skulls: skullStats,
+          events,
           activity,
           security: { antiNuke: Boolean(anti.enabled), antiSpam: cfg.antiSpam !== false, antiInvite: cfg.antiInvite !== false, events: events.filter(e => e.category === 'security' || e.category === 'anti-nuke').length },
           health: { memory: Math.round(memory), cpu: Math.round(totalCpu * 10) / 10, node: process.version }
