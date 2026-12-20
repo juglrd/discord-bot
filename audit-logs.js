@@ -40,7 +40,6 @@ export async function configureAuditWebhook(guild, channel) {
   }
   const webhook = await channel.createWebhook({
     name: 'SUM Audit Logs',
-    avatar: guild.client.user.displayAvatarURL({ extension: 'png', size: 256 }),
     reason: 'SUM advanced audit logging'
   });
   cfg.auditChannelId = channel.id;
