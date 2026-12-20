@@ -1,11 +1,14 @@
 {
   "name": "discord-content-moderator",
   "version": "1.0.0",
-  "description": "Discord bot that detects and removes graphic gore, NSFW content, and malicious links.",
+  "description": "A Discord moderation and community protection bot.",
   "main": "index.js",
   "type": "module",
   "scripts": {
-    "start": "node index.js"
+    "start": "node index.js",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio"
   },
   "engines": {
     "node": ">=20"
@@ -15,6 +18,15 @@
     "dotenv": "^16.6.1",
     "openai": "^5.12.2",
     "gif-frames": "^1.0.1",
-    "sharp": "^0.34.3"
+    "sharp": "^0.34.3",
+    "zod": "^4.1.12",
+    "pino": "^10.1.0",
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.16.3",
+    "discord-html-transcripts": "^3.3.0",
+    "redis": "^5.8.3"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.5"
   }
 }
