@@ -17,6 +17,14 @@ function normalizeEvent(item) {
     description: String(item.description || '').replace(/[\\r\\n]+/g, ' ').slice(0, 180),
     details: item.details && typeof item.details === 'object' ? {
       author: String(item.details.author || '').slice(0, 80),
+      actorName: String(item.details.actorName || '').slice(0, 80),
+      actorId: String(item.details.actorId || '').slice(0, 32),
+      imageUrl: (() => {
+        try {
+          const url = new URL(String(item.details.imageUrl || ''));
+          return url.protocol === 'https:' && ['cdn.discordapp.com', 'media.discordapp.net'].includes(url.hostname) ? url.toString() : '';
+        } catch { return ''; }
+      })(),
       fields: Array.isArray(item.details.fields) ? item.details.fields.slice(0, 20).map(field => ({
         name: String(field?.name || 'Detail').slice(0, 80),
         value: String(field?.value || '').slice(0, 1000),
