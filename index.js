@@ -651,6 +651,15 @@ client.on('interactionCreate',async i=>{
       modal.addLabelComponents(new LabelBuilder().setLabel('Removal reason').setDescription('This reason is recorded in the private moderation log.').setTextInputComponent(new TextInputBuilder().setCustomId('reason').setStyle(TextInputStyle.Paragraph).setMaxLength(300).setRequired(false).setPlaceholder('No reason provided...')));
       return i.showModal(modal);
     }
+    if(i.isButton()&&i.customId.startsWith('confess:confirm-userblacklist:')){
+      if(!canManageServer(i.member))return i.reply({content:'You need Manage Server to blacklist confession users.',ephemeral:true});
+      const userId=i.customId.split(':').pop();
+      if(cfg.confessionBlacklist?.[userId])return i.reply({content:'This user is already blacklisted.',ephemeral:true});
+      cfg.confessionBlacklist??={};cfg.confessionBlacklist[userId]=true;
+      for(const record of Object.values(cfg.confessionRecords||{}))if(record.userId===userId){record.blacklisted=true;logConfessionAction(record,'Submitter blacklisted',i.user.id);}
+      saveData();for(const record of Object.values(cfg.confessionRecords||{}))if(record.userId===userId)await updateConfessionAudit(i.guild,cfg,record);
+      return i.reply({content:'This user has been blacklisted from submitting confessions.',ephemeral:true});
+    }
     if(i.isButton()&&i.customId.startsWith('confess:confirm-blacklist:')){
       if(!canManageServer(i.member))return i.reply({content:'You need Manage Server to blacklist confession users.',ephemeral:true});
       const reference=i.customId.split(':').pop(),record=cfg.confessionRecords?.[reference];
@@ -660,6 +669,12 @@ client.on('interactionCreate',async i=>{
       logConfessionAction(record,'Submitter blacklisted',i.user.id);
       saveData();await updateConfessionAudit(i.guild,cfg,record);
       return i.reply({content:'The submitter of confession #'+reference+' has been blacklisted from submitting confessions.',ephemeral:true});
+    }
+    if(i.isButton()&&i.customId.startsWith('confess:confirm-postremove:')){
+      if(!i.memberPermissions?.has(PermissionsBitField.Flags.ManageMessages))return i.reply({content:'You need Manage Messages to remove a confession.',ephemeral:true});
+      const messageId=i.customId.split(':').pop(),match=Object.entries(cfg.confessionRecords||{}).find(([,record])=>record.messageId===messageId);
+      if(match){const result=await removeConfession(i.guild,cfg,match[0],i.user.id,'Removed by staff using the confession post controls.');return i.reply({content:result.message,ephemeral:true});}
+      return i.reply({content:'That confession reference could not be found.',ephemeral:true});
     }
     if(i.isButton()&&i.customId==='confess:cancel')return i.update({content:'Moderation action cancelled.',components:[]});
     if(i.isButton()&&(i.customId==='confess:choose:anonymous'||i.customId==='confess:choose:reveal')){
@@ -674,9 +689,7 @@ client.on('interactionCreate',async i=>{
     }
     if(i.isButton()&&i.customId==='confess:delete'){
       if(!i.memberPermissions?.has(PermissionsBitField.Flags.ManageMessages))return i.reply({content:'You need Manage Messages to remove a confession.',ephemeral:true});
-      const match=Object.entries(cfg.confessionRecords||{}).find(([,record])=>record.messageId===i.message.id);
-      if(match){const result=await removeConfession(i.guild,cfg,match[0],i.user.id,'Removed by staff using the confession post button.');return i.reply({content:result.message,ephemeral:true}).catch(()=>{});}
-      delete cfg.confessionOwners?.[i.message.id];delete cfg.skullReactionAwards?.[i.message.id];saveData();await i.message.delete().catch(()=>{});return i.reply({content:'Confession removed.',ephemeral:true}).catch(()=>{});
+      return i.reply({content:'Remove this confession?',components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('confess:confirm-postremove:'+i.message.id).setLabel('Confirm removal').setStyle(ButtonStyle.Danger),new ButtonBuilder().setCustomId('confess:cancel').setLabel('Cancel').setStyle(ButtonStyle.Secondary))],ephemeral:true});
     }
     if(i.isButton()&&i.customId.startsWith('poll:')){
       const [,pollId,indexText]=i.customId.split(':'),poll=globalThis.__chugPolls?.get(pollId),index=Number(indexText);
@@ -801,7 +814,7 @@ client.on('interactionCreate',async i=>{
       if(sub==='blacklist'||sub==='unblacklist'){
         if(!await modOnly())return;
         const target=i.options.getUser('user',true);cfg.confessionBlacklist??={};
-        if(sub==='blacklist'){cfg.confessionBlacklist[target.id]=true;for(const record of Object.values(cfg.confessionRecords||{}))if(record.userId===target.id){record.blacklisted=true;logConfessionAction(record,'Submitter blacklisted',i.user.id);}saveData();for(const record of Object.values(cfg.confessionRecords||{}))if(record.userId===target.id)await updateConfessionAudit(i.guild,cfg,record);return i.reply({content:'Blocked '+target.tag+' from submitting confessions.',ephemeral:true});}
+        if(sub==='blacklist'){return i.reply({content:'Blacklist '+target.tag+' from submitting confessions?',components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('confess:confirm-userblacklist:'+target.id).setLabel('Confirm blacklist').setStyle(ButtonStyle.Danger),new ButtonBuilder().setCustomId('confess:cancel').setLabel('Cancel').setStyle(ButtonStyle.Secondary))],ephemeral:true});}
         delete cfg.confessionBlacklist[target.id];for(const record of Object.values(cfg.confessionRecords||{}))if(record.userId===target.id){record.blacklisted=false;logConfessionAction(record,'Submitter unblacklisted',i.user.id);}saveData();for(const record of Object.values(cfg.confessionRecords||{}))if(record.userId===target.id)await updateConfessionAudit(i.guild,cfg,record);return i.reply({content:'Unblocked '+target.tag+' from submitting confessions.',ephemeral:true});
       }
       if(sub==='remove'){
