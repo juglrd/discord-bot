@@ -97,7 +97,7 @@ async function handle(i){
   return i.reply({embeds:[makeEmbed('Permission Scanner · '+x.score+'/100',lines.join('\n')||'No high-risk permission grants detected.',x.findings.length?0xd6a85c:0x6fba8b).addFields({name:'Administrator roles',value:String(x.admins),inline:true},{name:'Findings',value:String(x.findings.length),inline:true})],ephemeral:true});
  }
  if(sub==='panic'){await i.deferReply({ephemeral:true});const r=await panic(i.guild,i.options.getString('state')==='on',i.user.id);return i.editReply((r.ok?'✅ ':'ℹ️ ')+r.text);}
- if(sub==='backup'){const b=snapshot(i.guild);s.backups.push(b);s.backups=s.backups.slice(-10);save();logEvent(i.guild.id,'Server backup created','success','Saved '+b.roles.length+' roles and '+b.channels.length+' channels.',i.user.id,[{name:'Backup ID',value:b.id}]);return i.reply({content:'Backup created: '+b.id+'\nSaved '+b.roles.length+' roles and '+b.channels.length+' channels. Messages and attachments are not included.',ephemeral:true});}
+ if(sub==='backup'){await i.deferReply({ephemeral:true});await Promise.all([i.guild.roles.fetch(),i.guild.channels.fetch()]);const b=snapshot(i.guild);s.backups.push(b);s.backups=s.backups.slice(-10);save();logEvent(i.guild.id,'Server backup created','success','Saved '+b.roles.length+' roles and '+b.channels.length+' channels.',i.user.id,[{name:'Backup ID',value:b.id}]);return i.editReply({content:'Backup created: '+b.id+'\nSaved '+b.roles.length+' roles and '+b.channels.length+' channels. Messages and attachments are not included.'});}
  if(sub==='backups'){const lines=s.backups.slice().reverse().map(b=>b.id+' · '+new Date(b.at).toLocaleString()+' · '+b.roles.length+' roles / '+b.channels.length+' channels');return i.reply({embeds:[makeEmbed('Recent server backups',lines.join('\n')||'No backups yet.')],ephemeral:true});}
  if(sub==='restore'){
   const b=s.backups.find(x=>x.id===i.options.getString('id',true));
@@ -141,7 +141,7 @@ async function handle(i){
 }
 function install(client){
  if(client.__chugSecuritySuite)return;client.__chugSecuritySuite=true;console.log('[chug-security] security suite listeners installed');
- client.on('interactionCreate',async i=>{try{await handle(i);}catch(e){console.error('[chug-security] interaction failed:',e?.stack||e);if(i.isRepliable()&&!i.replied&&!i.deferred)await i.reply({content:'Chug Security encountered an error.',ephemeral:true}).catch(()=>{});}});
+ client.on('interactionCreate',async i=>{try{await handle(i);}catch(e){console.error('[chug-security] interaction failed:',e?.stack||e);if(i.isRepliable()){const message='Chug Security encountered an error while processing that command. Please try again; the error has been logged.';if(i.deferred)await i.editReply({content:message}).catch(()=>{});else if(!i.replied)await i.reply({content:message,ephemeral:true}).catch(()=>{});}}});
  client.on('guildMemberAdd',async m=>{try{
   const s=cfg(m.guild.id),now=Date.now(),age=Math.floor((now-m.user.createdTimestamp)/86400000),recent=(s.recentJoins||[]).filter(t=>now-t<15000);
   recent.push(now);s.recentJoins=recent.slice(-30);
