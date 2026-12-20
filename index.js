@@ -564,9 +564,7 @@ client.on('interactionCreate',async i=>{
       try{
         const result=await configureAuditWebhook(i.guild,ch);
         cfg.auditChannelId=ch.id;saveData();setAntiNukeLogChannel(i.guild.id,ch.id);
-        return i.reply({embeds:[serverEmbed(i.guild,'📋 Webhook audit logs enabled','SUM has '+(result.reused?'reconnected to the existing':'created a new')+' audit webhook in '+ch+'.
-
-Message edits/deletions, member joins/leaves, bans, role changes, channel changes, moderation detections and command activity will be sent here.',0x57f287)]});
+        return i.reply({embeds:[serverEmbed(i.guild,'📋 Webhook audit logs enabled','SUM has '+(result.reused?'reconnected to the existing':'created a new')+' audit webhook in '+ch+'.\n\nMessage edits/deletions, member joins/leaves, bans, role changes, channel changes, moderation detections and command activity will be sent here.',0x57f287)]});
       }catch(e){
         console.error('[audit] webhook setup failed:',e?.stack||e);
         return i.reply({embeds:[serverEmbed(i.guild,'❌ Could not configure audit logs',String(e?.message||'Webhook setup failed.'),0xed4245)],ephemeral:true});
