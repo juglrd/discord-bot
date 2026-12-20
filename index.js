@@ -466,7 +466,7 @@ client.on('interactionCreate',async i=>{
 
     if(i.commandName==='clearwarnings'){
       delete cfg.warnings[target.id];saveData();
-      return i.reply({embeds:[serverEmbed(i.guild,'🧹 Warnings cleared','Cleared warnings for '+target+'.',0x57f287)]});
+      return i.reply({embeds:[memberEmbed(target,'🧹 Warnings cleared','Cleared warnings for '+target+'.',0x57f287)]});
     }
 
     if(i.commandName==='timeout'){
@@ -476,17 +476,17 @@ client.on('interactionCreate',async i=>{
       const actual=Math.min(ms,28*86400000);
       const reason=i.options.getString('reason')||'No reason provided';
       await target.timeout(actual,reason);
-      return i.reply({embeds:[serverEmbed(i.guild,'⏱️ Member timed out','Timed out '+target+' for '+formatDuration(actual)+'.',0x57f287)]});
+      return i.reply({embeds:[memberEmbed(target,'⏱️ Member timed out','Timed out '+target+' for '+formatDuration(actual)+'.',0x57f287)]});
     }
 
     if(i.commandName==='kick'){
       await target.kick(i.options.getString('reason')||'No reason provided');
-      return i.reply({embeds:[serverEmbed(i.guild,'👢 Member kicked','Kicked '+target.user.tag+'.',0x57f287)]});
+      return i.reply({embeds:[memberEmbed(target,'👢 Member kicked','Kicked '+target.user.tag+'.',0x57f287)]});
     }
 
     if(i.commandName==='ban'){
       await target.ban({reason:i.options.getString('reason')||'No reason provided'});
-      return i.reply({embeds:[serverEmbed(i.guild,'🔨 Member banned','Banned '+target.user.tag+'.',0xed4245)]});
+      return i.reply({embeds:[memberEmbed(target,'🔨 Member banned','Banned '+target.user.tag+'.',0xed4245)]});
     }
 
     if(i.commandName==='lock'||i.commandName==='unlock'){
