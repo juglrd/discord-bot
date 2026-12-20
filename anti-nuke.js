@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { AuditLogEvent, ChannelType, EmbedBuilder, PermissionsBitField, SlashCommandBuilder } from 'discord.js';
+import { recordDashboardEvent } from './dashboard-events.js';
 
 const DATA_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH
   ? path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'anti-nuke.json')
@@ -51,6 +52,7 @@ function logEmbed(title, description, color = 0x8b929c) {
 }
 async function log(guild, title, description, color) {
   const c = cfg(guild.id);
+  recordDashboardEvent(guild.id, 'anti-nuke', title, title.includes('triggered') ? 'danger' : 'warning', description);
   if (!c.logChannelId) return;
   const channel = await guild.channels.fetch(c.logChannelId).catch(() => null);
   if (channel?.isTextBased()) await channel.send({ embeds: [logEmbed(title, description, color)], allowedMentions: { parse: [] } }).catch(() => {});
