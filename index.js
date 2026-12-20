@@ -312,7 +312,7 @@ const slashCommands=[
  new SlashCommandBuilder().setName('nsfw').setDescription('Toggle NSFW filter').addStringOption(o=>o.setName('state').setDescription('on/off').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})),
  new SlashCommandBuilder().setName('gore').setDescription('Toggle gore filter').addStringOption(o=>o.setName('state').setDescription('on/off').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})),
  new SlashCommandBuilder().setName('setlogs').setDescription('Set audit log channel').addChannelOption(o=>o.setName('channel').setDescription('Log channel').addChannelTypes(ChannelType.GuildText).setRequired(true)),
- new SlashCommandBuilder().setName('config').setDescription('View protection settings'),\n new SlashCommandBuilder().setName('configure').setDescription('Open interactive server settings').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild),
+ new SlashCommandBuilder().setName('config').setDescription('Open interactive server settings').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild),
  new SlashCommandBuilder().setName('warn').setDescription('Warn member').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason')),
  new SlashCommandBuilder().setName('warnings').setDescription('View warnings').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
  new SlashCommandBuilder().setName('clearwarnings').setDescription('Clear warnings').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
@@ -431,7 +431,7 @@ client.on('interactionCreate',async i=>{
   }
 
   const cfg=getConfig(i.guild.id);
-  const filterCommands=['nsfw','gore','setlogs','config','configure','antiinvite','antispam'];
+  const filterCommands=['nsfw','gore','setlogs','config','antiinvite','antispam'];
   const moderationCommands=['warn','warnings','clearwarnings','timeout','kick','ban','lock','unlock','slowmode'];
   const advancedCommands=['modpanel','modstats','history','why','channelmode','privacyprotection'];
   if(advancedCommands.includes(i.commandName)){
@@ -439,7 +439,7 @@ client.on('interactionCreate',async i=>{
     if(typeof handler==='function')return handler(i);
     return i.reply({content:'❌ Moderation systems are still loading. Please try again in a moment.',ephemeral:true}).catch(()=>{});
   }
-  const handledCommands=new Set(['help','configure','strike','strikesetup','removestrike','paststrikes','skulls','skullboard','addskulls','removeskulls','blacklist',...filterCommands,...moderationCommands]);
+  const handledCommands=new Set(['help','config','strike','strikesetup','removestrike','paststrikes','skulls','skullboard','addskulls','removeskulls','blacklist',...filterCommands,...moderationCommands]);
   const replyError=async e=>{
     console.error('Interaction failed:',e?.stack||e?.message||e);
     if(!i.replied&&!i.deferred)await i.reply({embeds:[serverEmbed(i.guild,'❌ Error','Something went wrong.',0xed4245)],ephemeral:true}).catch(()=>{});
@@ -563,45 +563,7 @@ client.on('interactionCreate',async i=>{
       }
     }
 
-    if(i.commandName==='configure')return i.reply({...configurePanel(i.guild,cfg,'home'),ephemeral:true});\n\n    if(i.commandName==='config'){
-      const status=value=>value?'✅':'❌';
-      const iconURL=i.guild.iconURL({size:256});
-      let accentColor=0x747f8d;
-      if(iconURL){
-        try{
-          const response=await fetch(iconURL);
-          if(response.ok){
-            const sharp=(await import('sharp')).default;
-            const pixel=await sharp(Buffer.from(await response.arrayBuffer()))
-              .resize(1,1).flatten({background:'#747f8d'}).removeAlpha().raw().toBuffer();
-            accentColor=(pixel[0]<<16)|(pixel[1]<<8)|pixel[2];
-          }
-        }catch(e){console.warn('[config] Could not sample server icon colour:',e?.message||e);}
-      }
-      const embed=new EmbedBuilder()
-        .setColor(accentColor)
-        .setTitle('Configuration')
-        .setDescription('Current protection settings for **'+i.guild.name+'**.')
-        .addFields(
-          {
-            name:'CONTENT FILTERS',
-            value:status(cfg.nsfwFilter)+' **NSFW**\n'+status(cfg.goreFilter)+' **Gore**',
-            inline:true
-          },
-          {
-            name:'SERVER PROTECTION',
-            value:status(cfg.antiSpam)+' **Anti-spam**\n'+status(cfg.antiInvite)+' **Anti-invite**',
-            inline:true
-          },
-          {
-            name:'AUDIT LOGS',
-            value:cfg.auditChannelId?'<#'+cfg.auditChannelId+'>':'Not configured',
-            inline:false
-          }
-        );
-      if(iconURL)embed.setThumbnail(iconURL);
-      return i.reply({embeds:[embed]});
-    }
+    if(i.commandName==='config')return i.reply({...configurePanel(i.guild,cfg,'home'),ephemeral:true});
     const user=i.options.getUser('user');
     const target=user?await i.guild.members.fetch(user.id).catch(()=>null):null;
 
