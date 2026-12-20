@@ -1,1 +1,6 @@
-[phases.setup]\naptPkgs = ["fontconfig", "dejavu_fonts"]\n
+[phases.setup]
+aptPkgs = ["fontconfig", "fonts-dejavu-core"]
+
+[variables]
+FONTCONFIG_FILE = "/etc/fonts/fonts.conf"
+FONTCONFIG_PATH = "/etc/fonts"
