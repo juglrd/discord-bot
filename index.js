@@ -98,6 +98,40 @@ function skullProgress(skulls){
   const rank=level>0?rankNames[Math.floor((level-1)/15)]+' '+(['I','II','III'][Math.floor(((level-1)%15)/5)]):'Unranked';
   return {xp,level,rank,currentThreshold,nextThreshold,progress:nextThreshold===null?100:Math.max(0,Math.min(100,((xp-currentThreshold)/(nextThreshold-currentThreshold))*100))};
 }
+function skullsPageEmbed(guild,targetUser,page,booster){
+  const count=getSkulls(guild.id,targetUser.id),cfg=getConfig(guild.id),progress=skullProgress(count);
+  const rankings=Object.entries(cfg.skulls||{}).map(([uid,total])=>({uid,total:Number(total)||0})).filter(x=>x.total>0).sort((a,b)=>b.total-a.total||a.uid.localeCompare(b.uid));
+  const rankIndex=rankings.findIndex(x=>x.uid===targetUser.id),serverRank=rankIndex>=0?'🏆 **#'+(rankIndex+1)+'**':'Not ranked yet';
+  const fmt=n=>Number(n||0).toLocaleString('en-US');
+  const embed=new EmbedBuilder().setColor(UI.panel).setAuthor({name:targetUser.username,iconURL:targetUser.displayAvatarURL({size:128})}).setThumbnail(targetUser.displayAvatarURL({size:256,dynamic:true})).setTimestamp();
+  if(page==='rank'){
+    const remaining=progress.nextThreshold===null?0:Math.max(0,progress.nextThreshold-progress.xp);
+    const filled=Math.round(progress.progress/10),bar='▰'.repeat(filled)+'▱'.repeat(10-filled);
+    embed.setTitle('Skull rank').setDescription('**'+progress.rank+'**  •  Level **'+progress.level+'**\n\n'+bar+' **'+Math.round(progress.progress)+'%**')
+      .addFields(
+        {name:'TOTAL XP',value:'✨ **'+fmt(progress.xp)+' XP**',inline:true},
+        {name:'LEVEL',value:'**'+progress.level+' / 90**',inline:true},
+        {name:'NEXT LEVEL',value:progress.nextThreshold===null?'🏆 **Maximum level reached**':'**'+fmt(remaining)+' XP** remaining',inline:true},
+        {name:'NEXT THRESHOLD',value:progress.nextThreshold===null?'MAX LEVEL':'**'+fmt(progress.nextThreshold)+' XP**',inline:true},
+        {name:'SKULLS EARNED',value:'💀 **'+fmt(count)+'**  •  10 XP each',inline:true},
+        {name:'RANK PATH',value:'Bronze → Silver → Gold → Diamond → Ruby → Emerald',inline:false}
+      );
+  }else{
+    const best=Number(cfg.skullBestMessage?.[targetUser.id]||0);
+    embed.setTitle('Skull statistics').setDescription('Statistics for **'+targetUser.username+'**.')
+      .addFields(
+        {name:'TOTAL SKULLS',value:'💀 **'+fmt(count)+'**',inline:true},
+        {name:'BEST MESSAGE',value:'💀 **'+fmt(best)+'**',inline:true},
+        {name:'SERVER RANK',value:serverRank,inline:true},
+        {name:'BOOSTER PERK',value:booster?'✅ **Enabled — 2× skulls**':'❌ **Not active**',inline:false}
+      );
+  }
+  return embed;
+}
+function skullsPageRow(ownerId,targetId,page){
+  const next=page==='stats'?'rank':'stats';
+  return new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('skulls:'+next+':'+ownerId+':'+targetId).setLabel(next==='rank'?'View Rank & XP':'Back to Stats').setStyle(ButtonStyle.Secondary));
+}
 function changeSkulls(gid,uid,amount){
   const c=getConfig(gid),next=Math.max(0,getSkulls(gid,uid)+amount);
   if(next===0)delete c.skulls[uid];else c.skulls[uid]=next;
@@ -212,39 +246,23 @@ client.on('interactionCreate',async i=>{
     return;
   }
 
+  if(i.isButton()&&i.customId.startsWith('skulls:')){
+    try{
+      const [,page,ownerId,targetId]=i.customId.split(':');
+      if(i.user.id!==ownerId)return i.reply({content:'Only the person who opened this skull profile can switch pages.',ephemeral:true});
+      const targetUser=await client.users.fetch(targetId);
+      const member=await i.guild.members.fetch(targetId).catch(()=>null);
+      await i.update({embeds:[skullsPageEmbed(i.guild,targetUser,page,Boolean(member?.premiumSinceTimestamp))],components:[skullsPageRow(ownerId,targetId,page)],allowedMentions:{parse:[]}});
+    }catch(e){console.error('Skulls page switch failed:',e?.stack||e?.message||e);if(!i.replied&&!i.deferred)await i.reply({content:'❌ Could not switch skull profile page.',ephemeral:true}).catch(()=>{});}
+    return;
+  }
+
   // Handle /skulls before config, logging, or member fetches.
   if(i.isChatInputCommand()&&i.commandName==='skulls'){
     try{
       const targetUser=i.options.getUser('user')||i.user;
-      const count=getSkulls(i.guild.id,targetUser.id);
       const member=await i.guild.members.fetch(targetUser.id).catch(()=>null);
-      const booster=Boolean(member?.premiumSinceTimestamp);
-      const cfg=getConfig(i.guild.id);
-      const best=Number(cfg.skullBestMessage?.[targetUser.id]||0);
-      const rankings=Object.entries(cfg.skulls||{})
-        .map(([uid,total])=>({uid,total:Number(total)||0}))
-        .filter(entry=>entry.total>0)
-        .sort((a,b)=>b.total-a.total||a.uid.localeCompare(b.uid));
-      const rankIndex=rankings.findIndex(entry=>entry.uid===targetUser.id);
-      const serverRank=rankIndex>=0?'🏆 **#'+(rankIndex+1)+'**':'Not ranked yet';
-      const fmt=n=>Number(n||0).toLocaleString('en-US');
-      const embed=new EmbedBuilder()
-        .setColor(UI.panel)
-        .setAuthor({name:targetUser.username,iconURL:targetUser.displayAvatarURL({size:128})})
-        .setTitle('Skull statistics')
-        .setDescription(targetUser.id===i.user.id?'Here are your skull statistics.':'Skull statistics for '+targetUser.username+'.')
-        .addFields(
-          {name:'TOTAL SKULLS',value:'💀 **'+fmt(count)+'**',inline:true},
-          {name:'BEST MESSAGE',value:'💀 **'+fmt(best)+'**',inline:true},
-          {name:'SERVER RANK',value:serverRank,inline:true},
-          {name:'LEVEL',value:'**'+skullProgress(count).level+'**',inline:true},
-          {name:'SKULL RANK',value:'**'+skullProgress(count).rank+'**',inline:true},
-          {name:'XP',value:'**'+fmt(skullProgress(count).xp)+'** / '+(skullProgress(count).nextThreshold===null?'MAX LEVEL':fmt(skullProgress(count).nextThreshold))+'\n'+(skullProgress(count).nextThreshold===null?'Level 90 reached':fmt(Math.max(0,skullProgress(count).nextThreshold-skullProgress(count).xp))+' XP to next level'),inline:true},
-          {name:'BOOSTER PERK',value:booster?'✅ **Enabled — 2× skulls**':'❌ **Not active**',inline:false}
-        )
-        .setThumbnail(targetUser.displayAvatarURL({size:256,dynamic:true}))
-        .setTimestamp();
-      await i.reply({embeds:[embed],allowedMentions:{parse:[]}});
+      await i.reply({embeds:[skullsPageEmbed(i.guild,targetUser,'stats',Boolean(member?.premiumSinceTimestamp))],components:[skullsPageRow(i.user.id,targetUser.id,'stats')],allowedMentions:{parse:[]}});
     }catch(e){
       console.error('Skulls command failed:',e?.stack||e?.message||e);
       if(!i.replied&&!i.deferred)await i.reply({content:'❌ Something went wrong while checking skulls.',ephemeral:true}).catch(()=>{});
