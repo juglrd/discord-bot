@@ -932,15 +932,6 @@ client.on('interactionCreate',async i=>{
       globalThis.__chugPolls??=new Map();globalThis.__chugPolls.set(pollId,{guildId:i.guild.id,channelId:i.channel.id,messageId:msg.id,question,choices,counts,voters:new Set()});
       return i.reply({content:'Poll created.',ephemeral:true});
     }
-    if(!handledCommands.has(i.commandName))return i.reply({embeds:[serverEmbed(i.guild,'❌ Command unavailable','Unrecognized slash command.',0xed4245)],ephemeral:true}).catch(()=>{});
-    interactionLog(i,i.commandName).catch(()=>{});
-
-
-    if(i.commandName==='skulltop'){
-      await i.deferReply();
-      const png=await renderSkullLeaderboardCard(i.guild,i.user.id,0);
-      return i.editReply({files:[new AttachmentBuilder(png,{name:'skull-leaderboard.png'})],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('skulltop:page:'+i.user.id+':1').setLabel('Next page').setStyle(ButtonStyle.Secondary))],allowedMentions:{parse:[]}});
-    }
     if(i.isButton()&&i.customId.startsWith('skulltop:page:')){
       const [, ,ownerId,pageText]=i.customId.split(':');
       if(i.user.id!==ownerId)return i.reply({content:'Only the person who opened this leaderboard can change its page.',ephemeral:true});
@@ -951,6 +942,15 @@ client.on('interactionCreate',async i=>{
       return i.editReply({files:[new AttachmentBuilder(png,{name:'skull-leaderboard.png'})],components:[new ActionRowBuilder().addComponents(button)],allowedMentions:{parse:[]}});
     }
 
+    if(!handledCommands.has(i.commandName))return i.reply({embeds:[serverEmbed(i.guild,'❌ Command unavailable','Unrecognized slash command.',0xed4245)],ephemeral:true}).catch(()=>{});
+    interactionLog(i,i.commandName).catch(()=>{});
+
+
+    if(i.commandName==='skulltop'){
+      await i.deferReply();
+      const png=await renderSkullLeaderboardCard(i.guild,i.user.id,0);
+      return i.editReply({files:[new AttachmentBuilder(png,{name:'skull-leaderboard.png'})],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('skulltop:page:'+i.user.id+':1').setLabel('Next page').setStyle(ButtonStyle.Secondary))],allowedMentions:{parse:[]}});
+    }
     if(i.commandName==='skullfarm'){const sub=i.options.getSubcommand();if(sub==='abort'){const b=Object.values(cfg.skullBattles||{}).find(x=>x.status==='active'&&x.threadId===i.channelId);if(!b||![b.challengerId,b.challengedId].includes(i.user.id))return i.reply({content:'You are not in an active farming session in this thread.',ephemeral:true});await i.deferReply({ephemeral:true});await finishSkullBattle(i.guild,b.id,i.user.id);return i.editReply('You forfeited the farming session. Your opponent wins.');}const target=i.options.getUser('user',true);if(target.bot||target.id===i.user.id)return i.reply({content:'Choose another human member.',ephemeral:true});if(!await i.guild.members.fetch(target.id).catch(()=>null))return i.reply({content:'That user must be a member of this server.',ephemeral:true});const active=Object.values(cfg.skullBattles||{}).find(b=>(b.status==='active'||(b.status==='pending'&&Date.now()-b.createdAt<300000))&&([b.challengerId,b.challengedId].includes(i.user.id)||[b.challengerId,b.challengedId].includes(target.id)));if(active)return i.reply({content:'You or that member already has a pending or active farming session.',ephemeral:true});if(!i.channel?.threads)return i.reply({content:'Use this command in a text channel that supports threads.',ephemeral:true});const id=i.id;cfg.skullBattles??={};cfg.skullBattles[id]={id,status:'pending',challengerId:i.user.id,challengedId:target.id,challengerName:i.user.username,challengedName:target.username,createdAt:Date.now(),scores:{}};const msg=await i.channel.send({embeds:[new EmbedBuilder().setColor(UI.panel).setTitle('💀 Skull farming challenge').setDescription('<@'+i.user.id+'> challenged <@'+target.id+'> to a **15-minute farming session**.\n\nAccept to open the farming thread. Earn skull reactions on your own messages; whoever earns the most wins.').setFooter({text:'Challenge expires in 5 minutes.'})],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('skfarm:accept:'+id).setLabel('Accept').setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId('skfarm:decline:'+id).setLabel('Decline').setStyle(ButtonStyle.Secondary))],allowedMentions:{users:[i.user.id,target.id]}});cfg.skullBattles[id].challengeMessageId=msg.id;saveData();return i.reply({content:'Farming challenge sent to '+target+'.',ephemeral:true});}
 if(i.commandName==='skulls'){const target=i.options.getUser('user')||i.user;if(target.bot)return i.reply({content:'Bot accounts do not have skull profiles.',ephemeral:true});const count=getSkulls(i.guild.id,target.id),p=skullProgress(count),rankings=Object.entries(cfg.skulls||{}).map(([uid,total])=>({uid,total:Number(total)||0})).filter(x=>x.total>0).sort((a,b)=>b.total-a.total||a.uid.localeCompare(b.uid)),idx=rankings.findIndex(x=>x.uid===target.id),member=await i.guild.members.fetch(target.id).catch(()=>null),png=await renderSkullCard({user:target,skulls:count,xp:p.xp,level:p.level,rank:p.rank,progress:p.progress,nextLevelXp:p.nextThreshold===null?null:p.nextThreshold-p.xp,bestMessage:Number(cfg.skullBestMessage?.[target.id]||0),serverRank:idx>=0?'#'+(idx+1):'Unranked',booster:!!member?.premiumSinceTimestamp});return i.reply({files:[new AttachmentBuilder(png,{name:'skulls.png'})],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('skulls:page:'+i.user.id+':'+target.id).setLabel('Next page').setStyle(ButtonStyle.Secondary))]});}
 if(i.commandName==='giveskulls'){
