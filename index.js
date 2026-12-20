@@ -329,7 +329,7 @@ client.on('interactionCreate',async i=>{
         .addSectionComponents(
           new SectionBuilder()
             .addTextDisplayComponents(
-              new TextDisplayBuilder().setContent('## SUM  /  Protection\n<sub>SERVER CONFIGURATION</sub>')
+              new TextDisplayBuilder().setContent('## '+i.guild.name+'  /  Protection\n<sub>SERVER CONFIGURATION</sub>')
             )
             .setThumbnailAccessory(
               icon
