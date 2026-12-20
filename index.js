@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { antiNukeCommand, handleAntiNukeCommand, installAntiNuke, setAntiNukeLogChannel } from './anti-nuke.js';
 import opentype from 'opentype.js';
 import { startDashboard } from './dashboard.js';
-import { recordDashboardEvent } from './dashboard-events.js';
+import { recordDashboardEvent, setDashboardEventSink } from './dashboard-events.js';
 
 const STARTUP_LOG = './startup.log';
 function startupLog(...parts){
@@ -51,6 +51,27 @@ function loadData(){
 const data = globalThis.__juglrdBotSettings ??= loadData();
 function saveData(){ try { fs.writeFileSync(DATA_FILE, JSON.stringify(data,null,2)); } catch(e) { console.error('Could not save settings:', e.message); } }
 function getConfig(guildId){ if(!data[guildId]) data[guildId]=structuredClone(DEFAULTS); data[guildId]={...DEFAULTS,...data[guildId],warns:data[guildId].warns||{},strikes:data[guildId].strikes&&typeof data[guildId].strikes==='object'?data[guildId].strikes:{},commandBlacklist:data[guildId].commandBlacklist&&typeof data[guildId].commandBlacklist==='object'?data[guildId].commandBlacklist:{},skulls:data[guildId].skulls&&typeof data[guildId].skulls==='object'?data[guildId].skulls:{},skullReactionAwards:data[guildId].skullReactionAwards&&typeof data[guildId].skullReactionAwards==='object'?data[guildId].skullReactionAwards:{},skullReactionHistory:data[guildId].skullReactionHistory&&typeof data[guildId].skullReactionHistory==='object'?data[guildId].skullReactionHistory:{},skullBattles:data[guildId].skullBattles&&typeof data[guildId].skullBattles==='object'?data[guildId].skullBattles:{},skullBattleRecords:data[guildId].skullBattleRecords&&typeof data[guildId].skullBattleRecords==='object'?data[guildId].skullBattleRecords:{},history:data[guildId].history&&typeof data[guildId].history==='object'?data[guildId].history:{},modActions:Array.isArray(data[guildId].modActions)?data[guildId].modActions:[],confessionFilteredWords:Array.isArray(data[guildId].confessionFilteredWords)?data[guildId].confessionFilteredWords:[],confessionOwners:data[guildId].confessionOwners&&typeof data[guildId].confessionOwners==='object'?data[guildId].confessionOwners:{},confessionRecords:data[guildId].confessionRecords&&typeof data[guildId].confessionRecords==='object'?data[guildId].confessionRecords:{}}; for(const [messageId,awards] of Object.entries(data[guildId].skullReactionAwards||{})){data[guildId].skullReactionHistory??={};data[guildId].skullReactionHistory[messageId]??={};for(const uid of Object.keys(awards||{}))data[guildId].skullReactionHistory[messageId][uid]=true;} delete data[guildId].prefix; return data[guildId]; }
+setDashboardEventSink(async event => {
+  if (!event?.guildId || event.category === 'audit') return;
+  if (event.category === 'confessions' && /submitted$/i.test(event.title || '')) return;
+  const guild = client.guilds.cache.get(event.guildId);
+  if (!guild) return;
+  const color = event.severity === 'danger' ? 0xd96c72 : event.severity === 'warning' ? 0xd6a85c : event.severity === 'success' ? 0x6fba8b : 0x8b929c;
+  const embed = new EmbedBuilder()
+    .setColor(color)
+    .setTitle(String(event.title || 'Chug event').slice(0, 250))
+    .setDescription(String(event.description || 'A dashboard event was recorded.').slice(0, 3500))
+    .addFields({ name: 'Category', value: String(event.category || 'system').slice(0, 100), inline: true });
+  const actor = event.details?.actorName;
+  const actorId = event.details?.actorId;
+  if (actor || actorId) embed.addFields({ name: 'Discord user', value: [actor || 'Unknown username', actorId ? 'ID: ' + actorId : ''].filter(Boolean).join(' · ').slice(0, 1024), inline: true });
+  for (const field of (event.details?.fields || []).slice(0, 20)) {
+    if (field?.name) embed.addFields({ name: String(field.name).slice(0, 256), value: String(field.value || '—').slice(0, 1024), inline: Boolean(field.inline) });
+  }
+  if (event.details?.imageUrl) embed.addFields({ name: 'Attachment', value: '[Open attached image](' + event.details.imageUrl + ')' });
+  embed.setTimestamp(new Date(event.at || Date.now())).setFooter({ text: 'Chug Audit • Dashboard event' });
+  await sendAuditLog(guild, embed);
+});
 function recordModerationCase(guildId,moderatorId,targetId,action,reason,channelId){const c=getConfig(guildId),entry={type:action,action,moderatorId,channelId,details:{reason:String(reason||'No reason provided').slice(0,500)},at:new Date().toISOString()};c.history[targetId]??=[];c.history[targetId].push(entry);c.history[targetId]=c.history[targetId].slice(-100);c.modActions.push({moderatorId,targetId,action,at:entry.at});c.modActions=c.modActions.slice(-500);recordDashboardEvent(guildId,'moderation',action,'warn'.includes(action)?'warning':['ban','kick'].includes(action)?'danger':'info',String(reason||'').slice(0,150),{author:'BOT MODERATION ACTION',actorId:moderatorId,fields:[{name:'Moderator ID',value:moderatorId},{name:'Target member ID',value:targetId},{name:'Channel ID',value:channelId||'Unavailable'},{name:'Reason',value:String(reason||'No reason provided').slice(0,900)}]});saveData();}
 function isMod(member){ return !!(member?.permissions.has(PermissionsBitField.Flags.ManageGuild)||member?.permissions.has(PermissionsBitField.Flags.ManageMessages)||member?.permissions.has(PermissionsBitField.Flags.Administrator)); }
 function canBan(member){ return !!member?.permissions.has(PermissionsBitField.Flags.BanMembers); }
@@ -606,10 +627,12 @@ async function handleConfessionSubmission(i,reveal,raw,image){
   );
   const posted=await channel.send({embeds:[embed],files,components:[row],allowedMentions:{parse:[]}});
   cfg.confessionOwners[posted.id]=i.user.id;cfg.confessionCooldowns[i.user.id]=now;
-  cfg.confessionRecords[String(confessionNumber)]={reference:String(confessionNumber),channelId:channel.id,messageId:posted.id,userId:i.user.id,guildId:i.guild.id,deleted:false,blacklisted:false,status:'pending',reports:[],createdAt:new Date().toISOString()};recordDashboardEvent(i.guild.id,'confessions','Confession #'+confessionNumber+' submitted','info','New submission awaiting review.',{author:'CONFESSION SUBMISSION',actorName:reveal?i.user.username:'',actorId:reveal?i.user.id:'',imageUrl:posted.attachments.first()?.url||image?.url||'',fields:[{name:'Confession reference',value:String(confessionNumber)},{name:'Image attached',value:image?'Yes':'No'}]});saveData();
+  cfg.confessionRecords[String(confessionNumber)]={reference:String(confessionNumber),channelId:channel.id,messageId:posted.id,userId:i.user.id,guildId:i.guild.id,deleted:false,blacklisted:false,status:'pending',reports:[],createdAt:new Date().toISOString()};recordDashboardEvent(i.guild.id,'confessions','Confession #'+confessionNumber+' submitted','info','New submission awaiting review.',{author:'CONFESSION SUBMISSION',actorName:i.user.username,actorId:i.user.id,imageUrl:posted.attachments.first()?.url||image?.url||'',fields:[{name:'Confession reference',value:String(confessionNumber)},{name:'Image attached',value:image?'Yes':'No'}]});saveData();
   const auditChannel=cfg.auditChannelId?await i.guild.channels.fetch(cfg.auditChannelId).catch(()=>null):null;
   if(auditChannel?.isTextBased()){
-    const auditDescription='**Moderation reference:** `#'+confessionNumber+'`\n**Submitter:** <@'+i.user.id+'> (`'+i.user.id+'`)\n**Confession:** <#'+channel.id+'> · https://discord.com/channels/'+i.guild.id+'/'+channel.id+'/'+posted.id+'\n**Identity public:** '+(reveal?'Yes':'No')+'\n**Image attached:** '+(image?'Yes':'No');
+    const everyoneCanView=auditChannel.permissionsFor(i.guild.roles.everyone)?.has(PermissionsBitField.Flags.ViewChannel)!==false;
+    const submitterDetails=everyoneCanView?'**Submitter:** Hidden because this audit channel is visible to @everyone. Make the channel staff-only to display identities.':'**Submitter:** '+i.user.username+' (<@'+i.user.id+'> · `'+i.user.id+'`)';
+    const auditDescription='**Moderation reference:** `#'+confessionNumber+'`\n'+submitterDetails+'\n**Confession:** <#'+channel.id+'> · https://discord.com/channels/'+i.guild.id+'/'+channel.id+'/'+posted.id+'\n**Identity public:** '+(reveal?'Yes':'No')+'\n**Image attached:** '+(image?'Yes':'No');
     const auditMessage=await auditChannel.send({embeds:[new EmbedBuilder().setColor(0x92979f).setTitle('Confession #'+confessionNumber+' submitted').setDescription(auditDescription+'\n**Review status:** **PENDING**').setTimestamp()],components:[new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('confess:mod:remove:'+confessionNumber).setLabel('Remove confession').setStyle(ButtonStyle.Danger),
       new ButtonBuilder().setCustomId('confess:mod:blacklist:'+confessionNumber).setLabel('Blacklist user').setStyle(ButtonStyle.Secondary),
