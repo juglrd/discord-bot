@@ -152,7 +152,7 @@ export function setAntiNukeLogChannel(guildId, channelId) {
   const c = cfg(guildId); c.logChannelId = channelId; save();
 }
 export function antiNukeCommand() {
-  return new SlashCommandBuilder().setName('antinuke').setDescription('Configure Chug anti-nuke protection')
+  return new SlashCommandBuilder().setName('nuke').setDescription('Configure Chug anti-nuke protection')
     .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild)
     .addSubcommand(s => s.setName('on').setDescription('Enable anti-nuke protection'))
     .addSubcommand(s => s.setName('off').setDescription('Disable anti-nuke protection'))
@@ -164,7 +164,7 @@ export async function handleAntiNukeCommand(i) {
   const action = i.options.getSubcommand();
   if (action === 'on') {
     if (c.enabled) return i.reply({ content: '🛡️ Chug anti-nuke is already enabled.', ephemeral: true });
-    if (!c.logChannelId) return i.reply({ content: 'Set the audit log channel with /setlogs before enabling anti-nuke.', ephemeral: true });
+    if (!c.logChannelId) return i.reply({ content: 'Set the audit log channel with /logs before enabling anti-nuke.', ephemeral: true });
     c.enabled = true; save();
     const channel = await i.guild.channels.fetch(c.logChannelId).catch(() => null);
     if (channel?.isTextBased()) await channel.send({ content: '@everyone **Chug Anti-Nuke is now enabled.** Server protection is active.', allowedMentions: { parse: ['everyone'] } }).catch(() => {});
