@@ -350,6 +350,7 @@ const slashCommands=[
  new SlashCommandBuilder().setName('unstrike').setDescription('Remove an active strike').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild).addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addIntegerOption(o=>o.setName('number').setDescription('Strike number').setMinValue(1).setRequired(true)),
  new SlashCommandBuilder().setName('oldstrikes').setDescription('View a member\'s past strikes').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild).addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
  new SlashCommandBuilder().setName('skulls').setDescription('Show skull count').addUserOption(o=>o.setName('user').setDescription('User to check').setRequired(false)),
+ new SlashCommandBuilder().setName('skullbattle').setDescription('Challenge someone to a skull battle').addSubcommand(s=>s.setName('challenge').setDescription('Challenge to a 15-minute battle').addUserOption(o=>o.setName('user').setDescription('Member to challenge').setRequired(true))).addSubcommand(s=>s.setName('abort').setDescription('Forfeit the battle in this thread')),
  new SlashCommandBuilder().setName('skulltop').setDescription('Show the top 10 skulls'),
  new SlashCommandBuilder().setName('giveskulls').setDescription('Add skulls to a user').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild).addUserOption(o=>o.setName('user').setDescription('User receiving skulls').setRequired(true)).addIntegerOption(o=>o.setName('amount').setDescription('Amount to add').setMinValue(1).setMaxValue(100000).setRequired(true)),
  new SlashCommandBuilder().setName('takeskulls').setDescription('Remove skulls from a user').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild).addUserOption(o=>o.setName('user').setDescription('User losing skulls').setRequired(true)).addIntegerOption(o=>o.setName('amount').setDescription('Amount to remove').setMinValue(1).setMaxValue(100000).setRequired(true)),
@@ -413,12 +414,12 @@ client.on('messageReactionAdd',async(reaction,user)=>{
     // the message author, even when the author has also reacted to their own message.
     if(user.id===message.author.id)return;
     const cfg=getConfig(message.guild.id);
-    cfg.skullReactionAwards??={};
-    cfg.skullReactionAwards[message.id]??={};
-    if(Object.prototype.hasOwnProperty.call(cfg.skullReactionAwards[message.id],user.id))return;
+    cfg.skullReactionAwards??={};cfg.skullReactionHistory??={};
+    cfg.skullReactionAwards[message.id]??={};cfg.skullReactionHistory[message.id]??={};
+    if(Object.prototype.hasOwnProperty.call(cfg.skullReactionHistory[message.id],user.id))return;
     const authorMember=await message.guild.members.fetch(message.author.id).catch(()=>null);
     const multiplier=authorMember?.premiumSinceTimestamp?2:1;
-    cfg.skullReactionAwards[message.id][user.id]=multiplier;
+    cfg.skullReactionAwards[message.id][user.id]=multiplier;cfg.skullReactionHistory[message.id][user.id]=true;
     const messageTotal=Object.values(cfg.skullReactionAwards[message.id]).reduce((sum,value)=>sum+(Number(value)||1),0);
     cfg.skullBestMessage??={};
     cfg.skullBestMessage[message.author.id]=Math.max(Number(cfg.skullBestMessage[message.author.id]||0),messageTotal);
@@ -589,7 +590,7 @@ client.on('interactionCreate',async i=>{
     if(typeof handler==='function')return handler(i);
     return i.reply({content:'❌ Moderation systems are still loading. Please try again in a moment.',ephemeral:true}).catch(()=>{});
   }
-  const handledCommands=new Set(['help','config','user','server','avatar','banner','role','poll','confess','clear','strike','ssetup','unstrike','oldstrikes','skulls','skulltop','giveskulls','takeskulls','cmdblock','nuke',...filterCommands,...moderationCommands]);
+  const handledCommands=new Set(['help','config','user','server','avatar','banner','role','poll','confess','clear','strike','ssetup','unstrike','oldstrikes','skulls','skullbattle','skulltop','giveskulls','takeskulls','cmdblock','nuke',...filterCommands,...moderationCommands]);
   const replyError=async e=>{
     console.error('Interaction failed:',e?.stack||e?.message||e);
     if(!i.replied&&!i.deferred)await i.reply({embeds:[serverEmbed(i.guild,'❌ Error','Something went wrong.',0xed4245)],ephemeral:true}).catch(()=>{});
