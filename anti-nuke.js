@@ -148,7 +148,10 @@ async function auditAndTrack(guild, action, auditType, targetId, details, affect
   setTimeout(() => recentActions.delete(dedupe), 15_000);
   await track(guild, action, executor, details, affected);
 }
-export function setAntiNukeLogChannel(guildId, channelId) {\n  const c = cfg(guildId); c.logChannelId = channelId; save();\n}\nexport function antiNukeCommand() {
+export function setAntiNukeLogChannel(guildId, channelId) {
+  const c = cfg(guildId); c.logChannelId = channelId; save();
+}
+export function antiNukeCommand() {
   return new SlashCommandBuilder().setName('antinuke').setDescription('Configure Chug anti-nuke protection')
     .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild)
     .addSubcommand(s => s.setName('on').setDescription('Enable anti-nuke protection'))
