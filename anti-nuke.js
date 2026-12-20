@@ -52,7 +52,7 @@ function logEmbed(title, description, color = 0x8b929c) {
 }
 async function log(guild, title, description, color) {
   const c = cfg(guild.id);
-  recordDashboardEvent(guild.id, 'anti-nuke', title, title.includes('triggered') ? 'danger' : 'warning', description);
+  recordDashboardEvent(guild.id, 'anti-nuke', title, title.includes('triggered') ? 'danger' : 'warning', description, { author: 'ANTI-NUKE / PROTECTION', fields: [{ name: 'Detection and response details', value: String(description || '').slice(0, 1000) }] });
   if (!c.logChannelId) return;
   const channel = await guild.channels.fetch(c.logChannelId).catch(() => null);
   if (channel?.isTextBased()) await channel.send({ embeds: [logEmbed(title, description, color)], allowedMentions: { parse: [] } }).catch(() => {});
