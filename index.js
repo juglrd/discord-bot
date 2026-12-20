@@ -69,19 +69,17 @@ const commandGuard = globalThis.__juglrdCommandGuard ??= {
     return top.length>0 && member.roles.cache.some(r=>top.includes(r.id));
   }
 };
-const UI={panel:0x25242a};
-function commandEmbed(title,description,color=UI.panel){ return new EmbedBuilder().setTitle(title).setDescription(description).setColor(UI.panel).setTimestamp(); }
-function serverEmbed(guild,title,description,color=UI.panel){ const e=commandEmbed(title,description,color); const icon=guild?.iconURL?.({size:256}); if(icon)e.setThumbnail(icon); return e; }
-function memberEmbed(member,title,description,color=UI.panel){ const e=commandEmbed(title,description,color); const icon=member?.displayAvatarURL?.({size:256})||member?.user?.displayAvatarURL?.({size:256}); if(icon)e.setThumbnail(icon); return e; }
+const UI={panel:0x25242a,colors:{neutral:0x8b929c,success:0x6fba8b,warning:0xd6a85c,danger:0xd96c72,info:0x92979f}};
+function brandEmbed(embed,footer='CHUG • SERVER TOOLS'){return embed.setFooter({text:footer});}
+function statusColor(status){return status==='removed'||status==='danger'?UI.colors.danger:status==='reported'||status==='warning'?UI.colors.warning:status==='approved'||status==='success'?UI.colors.success:UI.colors.neutral;}
+function commandEmbed(title,description,color=UI.panel){return brandEmbed(new EmbedBuilder().setTitle(title).setDescription(description).setColor(color).setTimestamp());}
+function serverEmbed(guild,title,description,color=UI.panel){const e=commandEmbed(title,description,color);const icon=guild?.iconURL?.({size:256});if(icon)e.setThumbnail(icon);return brandEmbed(e,(guild?.name||'Server')+' • Chug');}
+function memberEmbed(member,title,description,color=UI.panel){const e=commandEmbed(title,description,color);const icon=member?.displayAvatarURL?.({size:256})||member?.user?.displayAvatarURL?.({size:256});if(icon)e.setThumbnail(icon);return brandEmbed(e,(member?.guild?.name||'Member')+' • Chug');}
 function warningEmbed(target,reason,moderator){
   const safeReason=String(reason||'No reason provided').replace(/\r?\n/g,' ').replace(/`/g,'ˋ').slice(0,800);
-  return new EmbedBuilder()
+  return commandEmbed('Warning','> You have successfully warned '+target+'\n> **Reason:** `'+safeReason+'`\n\nDuration: **Indefinite** | By: **'+moderator.username+'**',UI.colors.warning)
     .setAuthor({name:target.user.username,iconURL:target.user.displayAvatarURL({size:128})})
-    .setTitle('Warning')
-    .setThumbnail(target.user.displayAvatarURL({size:256}))
-    .setColor(0x2b2d31)
-    .setDescription('> You have successfully warned '+target+'\n> **Reason:** `'+safeReason+'`\n\nDuration: **Indefinite** | By: **'+moderator.username+'**')
-    .setTimestamp();
+    .setThumbnail(target.user.displayAvatarURL({size:256}));
 }
 function strikeRecord(gid,uid){const c=getConfig(gid);if(!c.strikes[uid])c.strikes[uid]={items:[],history:[],appealThreadId:null};const r=c.strikes[uid];if(!Array.isArray(r.items))r.items=[];if(!Array.isArray(r.history))r.history=[];return r;}
 function cleanActiveStrikes(gid,uid){const r=strikeRecord(gid,uid),now=Date.now(),active=[];for(const s of r.items){if(new Date(s.expiresAt).getTime()>now)active.push(s);else if(!r.history.some(x=>x.id===s.id))r.history.push({...s,status:'expired',expiredAt:s.expiresAt});}r.items=active;saveData();return {record:r,active};}
@@ -238,7 +236,7 @@ async function renderSkullCard({user,skulls,xp,level,rank,progress,nextLevelXp,b
 const SKULL_BATTLE_DURATION_MS=15*60*1000;
 function skullBattleRecord(cfg,uid){cfg.skullBattleRecords??={};cfg.skullBattleRecords[uid]??={wins:0,losses:0,draws:0};return cfg.skullBattleRecords[uid];}
 function skullBattleStats(cfg,uid){const r=skullBattleRecord(cfg,uid),total=r.wins+r.losses+r.draws;return {...r,total,winRate:total?Math.round(r.wins/total*1000)/10:0};}
-function skullBattleScoreEmbed(b){return new EmbedBuilder().setColor(UI.panel).setTitle('💀 Skull farming · LIVE').setDescription('<@'+b.challengerId+'> **'+(b.scores[b.challengerId]||0)+'** — **'+(b.scores[b.challengedId]||0)+'** <@'+b.challengedId+'>\n\nEnds <t:'+Math.floor(b.endsAt/1000)+':R>');}
+function skullBattleScoreEmbed(b){return commandEmbed('💀 Skull farming · LIVE','<@'+b.challengerId+'> **'+(b.scores[b.challengerId]||0)+'** — **'+(b.scores[b.challengedId]||0)+'** <@'+b.challengedId+'>\n\nEnds <t:'+Math.floor(b.endsAt/1000)+':R>');}
 async function renderSkullBattleResultCard(b,winnerId,draw){const a=Number(b.scores[b.challengerId]||0),z=Number(b.scores[b.challengedId]||0),leftName=svgEscape(b.challengerName),rightName=svgEscape(b.challengedName),leftTag=draw?'DRAW':winnerId===b.challengerId?'WINNER':'DEFEATED',rightTag=draw?'DRAW':winnerId===b.challengedId?'WINNER':'DEFEATED';const svg='<svg width="1200" height="520" viewBox="0 0 1200 520" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#08090B"/><stop offset="1" stop-color="#171B21"/></linearGradient></defs><rect width="1200" height="520" rx="28" fill="url(#bg)"/><rect x="2" y="2" width="1196" height="516" rx="26" fill="none" stroke="#30343A" stroke-width="2"/><rect x="55" y="65" width="500" height="390" rx="22" fill="#15181D" stroke="#30343A" stroke-width="2"/><rect x="645" y="65" width="500" height="390" rx="22" fill="#15181D" stroke="#30343A" stroke-width="2"/>'+vectorText(leftTag,305,125,20,'#92979F','middle',2,'bold')+vectorText(leftName,305,215,36,'#F5F5F5','middle',0,'bold',440)+vectorText(a,305,345,92,'#F5F5F5','middle',0,'bold')+vectorText('SKULLS',305,390,16,'#92979F','middle',2,'medium')+vectorText(rightTag,895,125,20,'#92979F','middle',2,'bold')+vectorText(rightName,895,215,36,'#F5F5F5','middle',0,'bold',440)+vectorText(z,895,345,92,'#F5F5F5','middle',0,'bold')+vectorText('SKULLS',895,390,16,'#92979F','middle',2,'medium')+'<circle cx="600" cy="260" r="42" fill="#23262B" stroke="#92979F" stroke-width="2"/>'+vectorText(draw?'=':'VS',600,271,24,'#F5F5F5','middle',0,'bold')+vectorText(draw?'FARMING DRAW':'SKULL FARMING RESULT',600,485,16,'#92979F','middle',1,'medium')+'</svg>';return sharp(Buffer.from(svg)).png().toBuffer();}
 async function finishSkullBattle(g,id,forfeiter=null){const c=getConfig(g.id),b=c.skullBattles?.[id];if(!b||b.status!=='active')return;const a=b.scores[b.challengerId]||0,z=b.scores[b.challengedId]||0;let winner=null,loser=null,draw=false;if(forfeiter){loser=forfeiter;winner=forfeiter===b.challengerId?b.challengedId:b.challengerId;}else if(a===z)draw=true;else{winner=a>z?b.challengerId:b.challengedId;loser=winner===b.challengerId?b.challengedId:b.challengerId;}b.status=draw?'draw':'finished';b.winnerId=winner;b.loserId=loser;for(const uid of [b.challengerId,b.challengedId]){const r=skullBattleRecord(c,uid);if(draw)r.draws++;else if(uid===winner)r.wins++;else r.losses++;}saveData();const t=await g.channels.fetch(b.threadId).catch(()=>null);if(t?.isTextBased()){const png=await renderSkullBattleResultCard(b,winner,draw),embed=new EmbedBuilder().setColor(UI.panel).setTitle(draw?'Skull farming draw':forfeiter?'Battle forfeited':'Skull farming complete').setDescription(draw?'Both players tied at **'+a+'**.':'<@'+winner+'> wins **'+(winner===b.challengerId?a:z)+'–'+(winner===b.challengerId?z:a)+'** against <@'+loser+'>.'+(forfeiter?'\n\nFarming session forfeited.':'')).setImage('attachment://skull-battle-result.png').setTimestamp();await t.send({embeds:[embed],files:[new AttachmentBuilder(png,{name:'skull-battle-result.png'})],allowedMentions:{users:[b.challengerId,b.challengedId]}});}}
 function scheduleSkullBattle(g,id){const b=getConfig(g.id).skullBattles?.[id];if(b?.status==='active')setTimeout(()=>finishSkullBattle(g,id).catch(console.error),Math.max(0,b.endsAt-Date.now()));}
@@ -351,7 +349,7 @@ function formatDuration(ms){ for(const [u,v] of [['d',86400000],['h',3600000],['
 function helpText(){ return '**SUM commands**\n\n**Protection**\n`/config` • View server protection status\n`/nsfw` • Configure NSFW filtering\n`/gore` • Configure gore filtering\n`/invites` • Configure invite protection\n`/spam` • Configure spam protection\n`/privacy` • Configure personal-information scanning\n`/mode` • Set channel detection mode\n`/logs` • Set the moderation log channel\n\n**Moderation**\n`/warn`, `/warns`, `/clearwarns`\n`/timeout`, `/kick`, `/ban`\n`/lock`, `/unlock`, `/slowmode`\n\n**Skulls & community**\n`/skulls`, `/skullfarm`, `/skulltop`, `/giveskulls`, `/takeskulls`\n`/rank`, `/cmdblock`, `/strike`, `/oldstrikes`'; }
 function configurePanel(guild,cfg,page='home'){
   const title='Server configuration';
-  const base=new EmbedBuilder().setColor(0x17191d).setTitle(title).setDescription('Manage Chug protection settings for **'+guild.name+'**.\nChanges save automatically.');
+  const base=serverEmbed(guild,title,'Manage Chug protection settings for **'+guild.name+'**.\nChanges save automatically.');
   const button=(id,label,style=ButtonStyle.Secondary)=>new ButtonBuilder().setCustomId('cfg:'+id).setLabel(label).setStyle(style);
   if(page==='home'){
     base.setDescription('Choose a section to configure.\n\n**Content filters**\nNSFW and graphic-content detection\n\n**Server protection**\nAnti-spam and invite blocking\n\n**Audit logs**\nChoose where Chug sends server activity logs.');
@@ -521,7 +519,7 @@ async function updateConfessionAudit(guild,cfg,record){
   const status=record.status||'pending';
   const actionLines=(record.actions||[]).slice(-5).map(x=>'• **'+x.action+'** by '+(x.moderatorId?'<@'+x.moderatorId+'>':'system')+' — <t:'+Math.floor(new Date(x.at).getTime()/1000)+':R>'+(x.reason?' · '+x.reason:'' )).join('\n');
   const details=[record.removalReason?'**Removal reason:** '+record.removalReason:null,actionLines?'**Moderator actions:**\n'+actionLines:null,record.reports?.length?'**Reports:** '+record.reports.length+' report(s)\n'+record.reports.slice(-3).map(x=>'• '+String(x.reason||'No reason supplied').slice(0,180)+' — <@'+x.userId+'>').join('\n'):null].filter(Boolean).join('\n');
-  const embed=new EmbedBuilder().setColor(status==='removed'?0xed4245:status==='reported'?0xe0a33a:status==='approved'?0x57a773:0x92979f).setTitle('Confession #'+record.reference+' submitted').setDescription((record.auditDescription||'')+'\n**Review status:** **'+status.toUpperCase()+'**'+(details?'\n\n'+details:'')).setTimestamp(new Date(record.createdAt||Date.now()));
+  const embed=brandEmbed(new EmbedBuilder().setColor(statusColor(status)).setTitle('Confession #'+record.reference+' submitted').setDescription((record.auditDescription||'')+'\n**Review status:** **'+status.toUpperCase()+'**'+(details?'\n\n'+details:'')).setTimestamp(new Date(record.createdAt||Date.now())),(guild.name||'Server')+' • Chug Confessions');
   const row=new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('confess:mod:remove:'+record.reference).setLabel('Remove confession').setStyle(ButtonStyle.Danger).setDisabled(!!record.deleted),
     new ButtonBuilder().setCustomId('confess:mod:blacklist:'+record.reference).setLabel(record.blacklisted?'User blacklisted':'Blacklist user').setStyle(ButtonStyle.Secondary).setDisabled(!!record.blacklisted),
@@ -598,7 +596,7 @@ async function handleConfessionSubmission(i,reveal,raw,image){
   const confessionNumber=refreshConfessionCounter(cfg)+1;
   cfg.confessionCount=confessionNumber;
   saveData();
-  const embed=new EmbedBuilder().setColor(UI.panel).setTitle('Confession #'+confessionNumber).setTimestamp();
+  const embed=brandEmbed(new EmbedBuilder().setColor(UI.panel).setTitle('Confession #'+confessionNumber).setTimestamp(),(i.guild.name||'Server')+' • Chug Confessions');
   if(safeMessage)embed.setDescription(safeMessage);
   if(imageName)embed.setImage('attachment://'+imageName);
   if(reveal)embed.addFields({name:'Submitted by',value:'<@'+i.user.id+'>'}).setThumbnail(i.user.displayAvatarURL({size:256,dynamic:true}));
@@ -929,7 +927,7 @@ client.on('interactionCreate',async i=>{
         const reference=i.options.getString('reference',true).trim().replace(/^#/, ''),record=cfg.confessionRecords?.[reference];
         if(!record)return i.reply({content:'No confession found for reference #'+reference+'.',ephemeral:true});
         const status=record.status||(record.deleted?'removed':'pending');
-        const embed=new EmbedBuilder().setColor(status==='removed'?0xed4245:status==='reported'?0xe0a33a:status==='approved'?0x57a773:UI.panel).setTitle('Confession #'+reference).setDescription('**Status:** '+status.toUpperCase()+'\n**Submitter:** <@'+record.userId+'>\n**Post:** https://discord.com/channels/'+i.guild.id+'/'+record.channelId+'/'+record.messageId+'\n**Reports:** '+(record.reports?.length||0)+'\n**Blacklisted:** '+(record.blacklisted?'Yes':'No')+(record.removalReason?'\n**Removal reason:** '+record.removalReason:'')).setTimestamp(new Date(record.createdAt||Date.now()));
+        const embed=brandEmbed(new EmbedBuilder().setColor(statusColor(status)).setTitle('Confession #'+reference).setDescription('**Status:** '+status.toUpperCase()+'\n**Submitter:** <@'+record.userId+'>\n**Post:** https://discord.com/channels/'+i.guild.id+'/'+record.channelId+'/'+record.messageId+'\n**Reports:** '+(record.reports?.length||0)+'\n**Blacklisted:** '+(record.blacklisted?'Yes':'No')+(record.removalReason?'\n**Removal reason:** '+record.removalReason:'')).setTimestamp(new Date(record.createdAt||Date.now()));
         return i.reply({embeds:[embed],ephemeral:true,allowedMentions:{parse:[]}});
       }
       const error=await confessionEntryError(i.guild,i.user);
