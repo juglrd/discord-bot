@@ -209,7 +209,14 @@ client.on('interactionCreate',async i=>{
       const count=getSkulls(i.guild.id,targetUser.id);
       const member=await i.guild.members.fetch(targetUser.id).catch(()=>null);
       const booster=Boolean(member?.premiumSinceTimestamp);
-      const best=Number(getConfig(i.guild.id).skullBestMessage?.[targetUser.id]||0);
+      const cfg=getConfig(i.guild.id);
+      const best=Number(cfg.skullBestMessage?.[targetUser.id]||0);
+      const rankings=Object.entries(cfg.skulls||{})
+        .map(([uid,total])=>({uid,total:Number(total)||0}))
+        .filter(entry=>entry.total>0)
+        .sort((a,b)=>b.total-a.total||a.uid.localeCompare(b.uid));
+      const rankIndex=rankings.findIndex(entry=>entry.uid===targetUser.id);
+      const serverRank=rankIndex>=0?'🏆 **#'+(rankIndex+1)+'**':'Not ranked yet';
       const fmt=n=>Number(n||0).toLocaleString('en-US');
       const embed=new EmbedBuilder()
         .setColor(UI.panel)
@@ -219,6 +226,7 @@ client.on('interactionCreate',async i=>{
         .addFields(
           {name:'TOTAL SKULLS',value:'💀 **'+fmt(count)+'**',inline:true},
           {name:'BEST MESSAGE',value:'💀 **'+fmt(best)+'**',inline:true},
+          {name:'SERVER RANK',value:serverRank,inline:true},
           {name:'BOOSTER PERK',value:booster?'✅ **Enabled — 2× skulls**':'❌ **Not active**',inline:false}
         )
         .setThumbnail(targetUser.displayAvatarURL({size:256,dynamic:true}))
