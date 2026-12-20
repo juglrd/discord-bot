@@ -322,11 +322,18 @@ client.on('interactionCreate',async i=>{
     }
 
     if(i.commandName==='config'){
-      const status=value=>value?'Enabled':'Disabled';
+      const state=value=>value?'🟢':'⚫';
       const icon=i.guild.iconURL({size:256});
-      const embed=new EmbedBuilder().setAuthor({name:i.guild.name,iconURL:icon||undefined}).setTitle('Protection overview').setDescription('A clear overview of the security settings currently active in this server.\nUse the individual slash commands to change each setting.').setColor(UI.panel);
+      const embed=new EmbedBuilder()
+        .setTitle('SUM  /  Protection')
+        .setColor(UI.panel)
+        .setDescription(
+          state(cfg.nsfwFilter)+' **NSFW**　'+state(cfg.goreFilter)+' **Gore**\\n'+
+          state(cfg.antiSpam)+' **Anti-spam**　'+state(cfg.antiInvite)+' **Anti-invite**\\n'+
+          '──────────────\\n'+
+          '**Logs**  '+(cfg.auditChannelId?'<#'+cfg.auditChannelId+'>':'Not set')
+        );
       if(icon)embed.setThumbnail(icon);
-      embed.addFields({name:'CONTENT FILTERS',value:'**NSFW filtering**\n'+status(cfg.nsfwFilter)+'\n\n**Gore filtering**\n'+status(cfg.goreFilter),inline:true},{name:'SERVER SAFETY',value:'**Anti-spam**\n'+status(cfg.antiSpam)+'\n\n**Anti-invite**\n'+status(cfg.antiInvite),inline:true},{name:'MODERATION LOGS',value:cfg.auditChannelId?'Sending to <#'+cfg.auditChannelId+'>':'Not configured',inline:false}).setFooter({text:'Manage settings with SUM slash commands'}).setTimestamp();
       return i.reply({embeds:[embed]});
     }
 
