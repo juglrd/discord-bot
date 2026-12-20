@@ -25,8 +25,7 @@ console.log('[startup] Discord client constructed');
 const DATA_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH
   ? (process.env.RAILWAY_VOLUME_MOUNT_PATH.endsWith('/') ? process.env.RAILWAY_VOLUME_MOUNT_PATH.slice(0,-1) : process.env.RAILWAY_VOLUME_MOUNT_PATH) + '/settings.json'
   : './settings.json';
-const DEFAULT_PREFIX = "'";
-const DEFAULTS = { prefix: DEFAULT_PREFIX, nsfwFilter: true, goreFilter: true, auditChannelId: null, antiInvite: true, antiSpam: true, warnings: {}, strikes: {}, strikeChannelId: null, strikeBoardMessageId: null, commandBlacklist: {}, skullLeaderSince: null };
+const DEFAULTS = { nsfwFilter: true, goreFilter: true, auditChannelId: null, antiInvite: true, antiSpam: true, warnings: {}, strikes: {}, strikeChannelId: null, strikeBoardMessageId: null, commandBlacklist: {}, skullLeaderSince: null };
 const STRIKE_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 const STRIKE_APPEAL_PREFIX = 'strike_appeal:';
 
@@ -45,7 +44,7 @@ function loadData(){
 }
 const data = globalThis.__juglrdBotSettings ??= loadData();
 function saveData(){ try { fs.writeFileSync(DATA_FILE, JSON.stringify(data,null,2)); } catch(e) { console.error('Could not save settings:', e.message); } }
-function getConfig(guildId){ if(!data[guildId]) data[guildId]=structuredClone(DEFAULTS); data[guildId]={...DEFAULTS,...data[guildId],warnings:data[guildId].warnings||{},strikes:data[guildId].strikes&&typeof data[guildId].strikes==='object'?data[guildId].strikes:{},commandBlacklist:data[guildId].commandBlacklist&&typeof data[guildId].commandBlacklist==='object'?data[guildId].commandBlacklist:{},skulls:data[guildId].skulls&&typeof data[guildId].skulls==='object'?data[guildId].skulls:{}}; if(typeof data[guildId].prefix!=='string'||!data[guildId].prefix)data[guildId].prefix=DEFAULT_PREFIX; return data[guildId]; }
+function getConfig(guildId){ if(!data[guildId]) data[guildId]=structuredClone(DEFAULTS); data[guildId]={...DEFAULTS,...data[guildId],warnings:data[guildId].warnings||{},strikes:data[guildId].strikes&&typeof data[guildId].strikes==='object'?data[guildId].strikes:{},commandBlacklist:data[guildId].commandBlacklist&&typeof data[guildId].commandBlacklist==='object'?data[guildId].commandBlacklist:{},skulls:data[guildId].skulls&&typeof data[guildId].skulls==='object'?data[guildId].skulls:{}}; delete data[guildId].prefix; return data[guildId]; }
 function isMod(member){ return !!(member?.permissions.has(PermissionsBitField.Flags.ManageGuild)||member?.permissions.has(PermissionsBitField.Flags.ManageMessages)||member?.permissions.has(PermissionsBitField.Flags.Administrator)); }
 function canBan(member){ return !!member?.permissions.has(PermissionsBitField.Flags.BanMembers); }
 function canManageServer(member){ return !!member?.permissions.has(PermissionsBitField.Flags.ManageGuild); }
@@ -144,49 +143,9 @@ async function interactionLog(interaction,name,result='used'){
   const text=['**User:** '+interaction.user+' ('+interaction.user.id+')','**Channel:** <#'+interaction.channelId+'>','**Command:** /'+name,'**Result:** '+result].join('\\n');
   await ch.send({embeds:[commandEmbed('📋 Command used',text,0x5865f2)]}).catch(()=>{});
 }
-function prefixFor(guildId){ return getConfig(guildId).prefix || DEFAULT_PREFIX; }
 function parseDuration(input){ const m=String(input||'').match(/^(\d+)(s|m|h|d)$/i); return m ? Number(m[1])*({s:1000,m:60000,h:3600000,d:86400000}[m[2].toLowerCase()]) : null; }
 function formatDuration(ms){ for(const [u,v] of [['d',86400000],['h',3600000],['m',60000],['s',1000]]) if(ms>=v)return `${Math.round(ms/v)}${u}`; return '0s'; }
-function helpText(prefix){ return `**Moderation commands**\n\`${prefix}help\` • commands\n\`${prefix}nsfw on/off\` • NSFW filter\n\`${prefix}gore on/off\` • gore filter\n\`${prefix}prefix <new>\` • change prefix\n\`${prefix}setlogs #channel\` • audit logs\n\`${prefix}config\` • protection settings\n\`${prefix}warn @user [reason]\`\n\`${prefix}warnings @user\`\n\`${prefix}clearwarnings @user\`\n\`${prefix}timeout @user 10m [reason]\`\n\`${prefix}kick @user [reason]\`\n\`${prefix}ban @user [reason]\`\n\`${prefix}lock\` / \`${prefix}unlock\`\n\`${prefix}slowmode 10\`\n\`${prefix}antiinvite on/off\`\n\`${prefix}antispam on/off\`\n\`${prefix}blacklist add/remove @user\` • command blacklist\n`/skulls [user]` • skull count`; }
-async function executeCommand(message,name,args){
-  const cfg=getConfig(message.guild.id), prefix=cfg.prefix||DEFAULT_PREFIX;
-  const filterCommands=['prefix','nsfw','gore','setlogs','config','antiinvite','antispam'];
-  const moderationCommands=['warn','warnings','clearwarnings','timeout','kick','ban','lock','unlock','slowmode'];
-  await commandLog(message,name,args);
-  if(filterCommands.includes(name)&&!canManageServer(message.member)) return message.reply({embeds:[serverEmbed(message.guild,'🔒 Permission denied','You need **Manage Server** to use this command.',0xed4245)]});
-  if(moderationCommands.includes(name)&&!canBan(message.member)) return message.reply({embeds:[serverEmbed(message.guild,'🔒 Permission denied','You need **Ban Members** to use moderation commands.',0xed4245)]});
-  if(name==='blacklist'){
-    if(!commandGuard.canControl(message.member)) return message.reply({embeds:[serverEmbed(message.guild,'🔒 Permission denied',"Only the server's top 2 roles can use the command blacklist.",0xed4245)]});
-    const action=args[0]?.toLowerCase();
-    const target=message.mentions.users.first();
-    if(!['add','remove'].includes(action)||!target) return message.reply({embeds:[serverEmbed(message.guild,'📛 Command blacklist','Usage: /blacklist add @user or /blacklist remove @user',0xed4245)]});
-    if(target.bot) return message.reply({embeds:[serverEmbed(message.guild,'📛 Command blacklist','Bot accounts cannot be command blacklisted.',0xed4245)]});
-    if(action==='add'){
-      cfg.commandBlacklist[target.id]={by:message.author.id,at:new Date().toISOString()};
-      saveData();
-      return message.reply({embeds:[serverEmbed(message.guild,'📛 Command blacklist','<@'+target.id+'> can no longer use this bot\'s commands.',0xed4245)]});
-    }
-    delete cfg.commandBlacklist[target.id];
-    saveData();
-    return message.reply({embeds:[serverEmbed(message.guild,'✅ Command access restored','<@'+target.id+'> can use this bot\'s commands again.',0x57f287)]});
-  }
-  if(name==='help') return message.reply({embeds:[serverEmbed(message.guild,'📖 Commands',helpText(prefix))]});
-  if(name==='prefix'){ const next=args[0]; if(!next||next.length>3||/\s/.test(next)||next.startsWith('/')) return message.reply({embeds:[serverEmbed(message.guild,'⚙️ Prefix','Usage: `'+prefix+'prefix <1-3 non-space characters>`',0xed4245)]}); cfg.prefix=next; saveData(); return message.reply({embeds:[serverEmbed(message.guild,'⚙️ Prefix changed','Prefix is now `'+next+'`. Use `'+next+'help` for commands.',0x57f287)]}); }
-  if(['nsfw','gore','antiinvite','antispam'].includes(name)){ const value=args[0]?.toLowerCase(); if(!['on','off'].includes(value)) return message.reply({embeds:[serverEmbed(message.guild,'⚙️ Invalid option','Usage: `'+prefix+name+' on/off`',0xed4245)]}); const key=name==='nsfw'?'nsfwFilter':name==='gore'?'goreFilter':name==='antiinvite'?'antiInvite':'antiSpam'; cfg[key]=value==='on'; saveData(); return message.reply({embeds:[serverEmbed(message.guild,'🛡️ Filter updated',`**${name.toUpperCase()}** is now **${value}**.`,0x57f287)]}); }
-  if(name==='setlogs'){ const ch=message.mentions.channels.first(); if(!ch||ch.type!==ChannelType.GuildText)return message.reply({embeds:[serverEmbed(message.guild,'📋 Audit logs','Usage: `'+prefix+'setlogs #channel`',0xed4245)]}); cfg.auditChannelId=ch.id; saveData(); return message.reply({embeds:[serverEmbed(message.guild,'📋 Audit logs enabled',`Commands and moderation events will be logged to ${ch}.`,0x57f287)]}); }
-  if(name==='config') return message.reply({embeds:[new EmbedBuilder().setTitle('Server protection').setColor(UI.panel).setThumbnail(message.guild.iconURL({size:256})).setTimestamp().addFields({name:'Prefix',value:`\`${prefix}\``,inline:true},{name:'NSFW',value:cfg.nsfwFilter?'🟢 On':'🔴 Off',inline:true},{name:'Gore',value:cfg.goreFilter?'🟢 On':'🔴 Off',inline:true},{name:'Anti-spam/flood',value:cfg.antiSpam?'🟢 On':'🔴 Off',inline:true},{name:'Anti-invite',value:cfg.antiInvite?'🟢 On':'🔴 Off',inline:true})]});
-  const target=message.mentions.members.first();
-  if(['warn','warnings','clearwarnings','timeout','kick','ban'].includes(name)&&!target)return message.reply({embeds:[serverEmbed(message.guild,'❌ Missing member','Mention a member. Example: `'+prefix+name+' @user`',0xed4245)]});
-  if(name==='warn'){const reason=args.slice(1).join(' ')||'No reason provided';cfg.warnings[target.id]??=[];cfg.warnings[target.id].push({reason,moderator:message.author.id,at:new Date().toISOString()});saveData();return message.reply({embeds:[warningEmbed(target,reason,message.author)]});}
-  if(name==='warnings'){const w=cfg.warnings[target.id]||[];return message.reply(w.length?`**Warnings for ${target}:**\n${w.map((x,i)=>`${i+1}. ${x.reason}`).join('\n')}`:`✅ ${target} has no warnings.`);}
-  if(name==='clearwarnings'){delete cfg.warnings[target.id];saveData();return message.reply({embeds:[memberEmbed(target,'🧹 Warnings cleared',`Cleared warnings for ${target}.`,0x57f287)]});}
-  if(name==='timeout'){const ms=parseDuration(args[1]);if(!ms)return message.reply(`Usage: \`${prefix}timeout @user 10m [reason]\``);await target.timeout(Math.min(ms,28*86400000),args.slice(2).join(' ')||'No reason provided');return message.reply({embeds:[memberEmbed(target,'⏱️ Member timed out','Timed out '+target+' for **'+formatDuration(ms)+'**.',0x57f287)]});}
-  if(name==='kick'){await target.kick(args.slice(1).join(' ')||'No reason provided');return message.reply({embeds:[memberEmbed(target,'👢 Member kicked',`Kicked **${target.user.tag}**.`,0x57f287)]});}
-  if(name==='ban'){await target.ban({reason:args.slice(1).join(' ')||'No reason provided'});return message.reply({embeds:[memberEmbed(target,'🔨 Member banned',`Banned **${target.user.tag}**.`,0xed4245)]});}
-  if(name==='lock'||name==='unlock'){const locked=name==='lock';await message.channel.permissionOverwrites.edit(message.guild.roles.everyone,{SendMessages:!locked});return message.reply({content:locked?'🔒 This channel has been locked.':'🔓 This channel has been unlocked.'});}
-  if(name==='slowmode'){const seconds=Number(args[0]);if(!Number.isInteger(seconds)||seconds<0||seconds>21600)return message.reply({embeds:[serverEmbed(message.guild,'🐢 Slowmode','Enter slowmode seconds from 0 to 21600.',0xed4245)]});await message.channel.setRateLimitPerUser(seconds);return message.reply({embeds:[serverEmbed(message.guild,'🐢 Slowmode updated',`Slowmode set to **${seconds}s**.`,0x57f287)]});}
-}
-
+function helpText(){ return '**SUM commands**\n\n**Protection**\n`/config` • View server protection status\n`/nsfw` • Configure NSFW filtering\n`/gore` • Configure gore filtering\n`/antiinvite` • Configure invite protection\n`/antispam` • Configure spam protection\n`/privacyprotection` • Configure personal-information scanning\n`/channelmode` • Set channel detection mode\n`/setlogs` • Set the moderation log channel\n\n**Moderation**\n`/warn`, `/warnings`, `/clearwarnings`\n`/timeout`, `/kick`, `/ban`\n`/lock`, `/unlock`, `/slowmode`\n\n**Skulls & community**\n`/skulls`, `/skullboard`, `/addskulls`, `/removeskulls`\n`/rank`, `/blacklist`, `/strike`, `/paststrikes`'; }
 const slashCommands=[
  new SlashCommandBuilder().setName('help').setDescription('Show moderation commands'),
  new SlashCommandBuilder().setName('ping').setDescription('Test the bot connection'),
@@ -194,7 +153,6 @@ const slashCommands=[
  new SlashCommandBuilder().setName('gore').setDescription('Toggle gore filter').addStringOption(o=>o.setName('state').setDescription('on/off').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})),
  new SlashCommandBuilder().setName('setlogs').setDescription('Set audit log channel').addChannelOption(o=>o.setName('channel').setDescription('Log channel').addChannelTypes(ChannelType.GuildText).setRequired(true)),
  new SlashCommandBuilder().setName('config').setDescription('View protection settings'),
- new SlashCommandBuilder().setName('prefix').setDescription('Change server prefix').addStringOption(o=>o.setName('value').setDescription('1-3 characters').setRequired(true)),
  new SlashCommandBuilder().setName('warn').setDescription('Warn member').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason')),
  new SlashCommandBuilder().setName('warnings').setDescription('View warnings').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
  new SlashCommandBuilder().setName('clearwarnings').setDescription('Clear warnings').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
@@ -226,7 +184,7 @@ const slashCommands=[
 client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
   try{const {installModeration}=await import('./moderation-preload.js');installModeration(client);}catch(e){console.error('[startup] moderation module failed:',e?.stack||e);}
   try{const {installLinkSecurity}=await import('./link-security-preload.js');installLinkSecurity(client);}catch(e){console.error('[startup] link security module failed:',e?.stack||e);} await cleanupExpiredStrikes(); setInterval(()=>cleanupExpiredStrikes().catch(e=>console.error('Strike cleanup failed:',e?.message||e)),60000);try{await client.application.commands.set([]);console.log('Global slash commands cleared');for(const guild of client.guilds.cache.values()){try{const registered=await guild.commands.set(slashCommands);console.log(`Guild slash commands registered in ${guild.id}: ${registered.size}`);}catch(e){console.error(`Guild slash command registration failed in ${guild.id}:`,e?.message||e);}}}catch(e){console.error('Slash command registration failed:',e?.stack||e?.message||e);}});
-client.on('messageCreate',async message=>{if(!message.inGuild()||message.author.bot)return;const cfg=getConfig(message.guild.id);try{const prefix=cfg.prefix||DEFAULT_PREFIX;if(message.content.startsWith(prefix)){const parts=message.content.slice(prefix.length).trim().split(/\s+/);const name=parts[0]?.toLowerCase();if(commandGuard.isBlacklisted(message.guild.id,message.author.id)&&name!=='blacklist')return message.reply({content:"❌ You are command blacklisted and cannot use this bot's commands."}).catch(()=>{});parts.shift();if(name)await executeCommand(message,name,parts).catch(e=>console.error('Prefix command failed:',e?.message||e));}}catch(e){console.error('Message handler failed:',e?.message||e);}});
+
 client.on('messageReactionAdd',async(reaction,user)=>{if(user.bot||!isSkullReaction(reaction))return;try{if(reaction.partial)await reaction.fetch();const message=reaction.message;if(!message?.guild||!message.author||message.author.bot)return;changeSkulls(message.guild.id,message.author.id,1);}catch(e){console.error('Skull reaction add failed:',e?.message||e);}});
 client.on('messageReactionRemove',async(reaction,user)=>{if(user.bot||!isSkullReaction(reaction))return;try{if(reaction.partial)await reaction.fetch();const message=reaction.message;if(!message?.guild||!message.author||message.author.bot)return;changeSkulls(message.guild.id,message.author.id,-1);}catch(e){console.error('Skull reaction remove failed:',e?.message||e);}});
 client.on('interactionCreate',async i=>{
@@ -271,7 +229,7 @@ client.on('interactionCreate',async i=>{
   }
 
   const cfg=getConfig(i.guild.id);
-  const filterCommands=['prefix','nsfw','gore','setlogs','config','antiinvite','antispam'];
+  const filterCommands=['nsfw','gore','setlogs','config','antiinvite','antispam'];
   const moderationCommands=['warn','warnings','clearwarnings','timeout','kick','ban','lock','unlock','slowmode'];
   const advancedCommands=['modpanel','modstats','history','why','channelmode','privacyprotection'];
   if(advancedCommands.includes(i.commandName)){
@@ -354,15 +312,8 @@ client.on('interactionCreate',async i=>{
       return i.reply({embeds:[serverEmbed(i.guild,'🔒 Permission denied','You need **Manage Server** to use this command.',0xed4245)],ephemeral:true});
 
     if(i.commandName==='help')
-      return i.reply({embeds:[serverEmbed(i.guild,'📖 Commands',helpText(cfg.prefix||DEFAULT_PREFIX))]});
+      return i.reply({embeds:[serverEmbed(i.guild,'📖 Commands',helpText())]});
 
-    if(i.commandName==='prefix'){
-      const p=i.options.getString('value');
-      if(!p||p.length>3||/\s/.test(p)||p.startsWith('/'))
-        return i.reply({embeds:[serverEmbed(i.guild,'⚙️ Invalid prefix','Prefix must be 1-3 non-space characters and cannot start with /.',0xed4245)],ephemeral:true});
-      cfg.prefix=p;saveData();
-      return i.reply({embeds:[serverEmbed(i.guild,'⚙️ Prefix changed','Prefix is now '+p+'.',0x57f287)]});
-    }
 
     if(['nsfw','gore','antiinvite','antispam'].includes(i.commandName)){
       const state=i.options.getString('state');
@@ -378,15 +329,14 @@ client.on('interactionCreate',async i=>{
       return i.reply({embeds:[serverEmbed(i.guild,'📋 Audit logs enabled','Commands and moderation events will be logged to '+ch+'.',0x57f287)]});
     }
 
-    if(i.commandName==='config')
-      return i.reply({embeds:[new EmbedBuilder().setTitle('🛡️ Server protection').setColor(UI.panel).setThumbnail(i.guild.iconURL({size:256})).setTimestamp()
-        .addFields(
-          {name:'Prefix',value:cfg.prefix,inline:true},
-          {name:'NSFW',value:cfg.nsfwFilter?'🟢 On':'🔴 Off',inline:true},
-          {name:'Gore',value:cfg.goreFilter?'🟢 On':'🔴 Off',inline:true},
-          {name:'Anti-spam/flood',value:cfg.antiSpam?'🟢 On':'🔴 Off',inline:true},
-          {name:'Anti-invite',value:cfg.antiInvite?'🟢 On':'🔴 Off',inline:true}
-        )]});
+    if(i.commandName==='config'){
+      const status=value=>value?'Enabled':'Disabled';
+      const icon=i.guild.iconURL({size:256});
+      const embed=new EmbedBuilder().setAuthor({name:i.guild.name,iconURL:icon||undefined}).setTitle('Protection overview').setDescription('A clear overview of the security settings currently active in this server.\\nUse the individual slash commands to change each setting.').setColor(UI.panel);
+      if(icon)embed.setThumbnail(icon);
+      embed.addFields({name:'CONTENT FILTERS',value:'**NSFW filtering**\\n'+status(cfg.nsfwFilter)+'\\n\\n**Gore filtering**\\n'+status(cfg.goreFilter),inline:true},{name:'SERVER SAFETY',value:'**Anti-spam**\\n'+status(cfg.antiSpam)+'\\n\\n**Anti-invite**\\n'+status(cfg.antiInvite),inline:true},{name:'MODERATION LOGS',value:cfg.auditChannelId?'Sending to <#'+cfg.auditChannelId+'>':'Not configured',inline:false}).setFooter({text:'Manage settings with SUM slash commands'}).setTimestamp();
+      return i.reply({embeds:[embed]});
+    }
 
     const user=i.options.getUser('user');
     const target=user?await i.guild.members.fetch(user.id).catch(()=>null):null;
