@@ -29,7 +29,7 @@ console.log('[startup] Discord client constructed');
 const DATA_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH
   ? (process.env.RAILWAY_VOLUME_MOUNT_PATH.endsWith('/') ? process.env.RAILWAY_VOLUME_MOUNT_PATH.slice(0,-1) : process.env.RAILWAY_VOLUME_MOUNT_PATH) + '/settings.json'
   : './settings.json';
-const DEFAULTS = { nsfwFilter: true, goreFilter: true, auditChannelId: null, auditWebhook: null, antiInvite: true, antiSpam: true, warnings: {}, strikes: {}, strikeChannelId: null, strikeBoardMessageId: null, commandBlacklist: {}, skullLeaderSince: null };
+const DEFAULTS = { nsfwFilter: true, goreFilter: true, auditChannelId: null, auditWebhook: null, antiInvite: true, antiSpam: true, warnings: {}, strikes: {}, strikeChannelId: null, strikeBoardMessageId: null, commandBlacklist: {}, skullLeaderSince: null, confessionChannelId: null, confessionFilteredWords: [] };
 const STRIKE_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 const STRIKE_APPEAL_PREFIX = 'strike_appeal:';
 
@@ -48,7 +48,7 @@ function loadData(){
 }
 const data = globalThis.__juglrdBotSettings ??= loadData();
 function saveData(){ try { fs.writeFileSync(DATA_FILE, JSON.stringify(data,null,2)); } catch(e) { console.error('Could not save settings:', e.message); } }
-function getConfig(guildId){ if(!data[guildId]) data[guildId]=structuredClone(DEFAULTS); data[guildId]={...DEFAULTS,...data[guildId],warnings:data[guildId].warnings||{},strikes:data[guildId].strikes&&typeof data[guildId].strikes==='object'?data[guildId].strikes:{},commandBlacklist:data[guildId].commandBlacklist&&typeof data[guildId].commandBlacklist==='object'?data[guildId].commandBlacklist:{},skulls:data[guildId].skulls&&typeof data[guildId].skulls==='object'?data[guildId].skulls:{},skullReactionAwards:data[guildId].skullReactionAwards&&typeof data[guildId].skullReactionAwards==='object'?data[guildId].skullReactionAwards:{},history:data[guildId].history&&typeof data[guildId].history==='object'?data[guildId].history:{},modActions:Array.isArray(data[guildId].modActions)?data[guildId].modActions:[]}; delete data[guildId].prefix; return data[guildId]; }
+function getConfig(guildId){ if(!data[guildId]) data[guildId]=structuredClone(DEFAULTS); data[guildId]={...DEFAULTS,...data[guildId],warnings:data[guildId].warnings||{},strikes:data[guildId].strikes&&typeof data[guildId].strikes==='object'?data[guildId].strikes:{},commandBlacklist:data[guildId].commandBlacklist&&typeof data[guildId].commandBlacklist==='object'?data[guildId].commandBlacklist:{},skulls:data[guildId].skulls&&typeof data[guildId].skulls==='object'?data[guildId].skulls:{},skullReactionAwards:data[guildId].skullReactionAwards&&typeof data[guildId].skullReactionAwards==='object'?data[guildId].skullReactionAwards:{},history:data[guildId].history&&typeof data[guildId].history==='object'?data[guildId].history:{},modActions:Array.isArray(data[guildId].modActions)?data[guildId].modActions:[],confessionFilteredWords:Array.isArray(data[guildId].confessionFilteredWords)?data[guildId].confessionFilteredWords:[]}; delete data[guildId].prefix; return data[guildId]; }
 function recordModerationCase(guildId,moderatorId,targetId,action,reason,channelId){const c=getConfig(guildId),entry={type:action,action,moderatorId,channelId,details:{reason:String(reason||'No reason provided').slice(0,500)},at:new Date().toISOString()};c.history[targetId]??=[];c.history[targetId].push(entry);c.history[targetId]=c.history[targetId].slice(-100);c.modActions.push({moderatorId,targetId,action,at:entry.at});c.modActions=c.modActions.slice(-500);saveData();}
 function isMod(member){ return !!(member?.permissions.has(PermissionsBitField.Flags.ManageGuild)||member?.permissions.has(PermissionsBitField.Flags.ManageMessages)||member?.permissions.has(PermissionsBitField.Flags.Administrator)); }
 function canBan(member){ return !!member?.permissions.has(PermissionsBitField.Flags.BanMembers); }
@@ -339,7 +339,7 @@ const slashCommands=[
  new SlashCommandBuilder().setName('banner').setDescription('View a user banner').addUserOption(o=>o.setName('user').setDescription('User').setRequired(false)),
  new SlashCommandBuilder().setName('roleinfo').setDescription('View detailed role information').addRoleOption(o=>o.setName('role').setDescription('Role to inspect').setRequired(true)),
  new SlashCommandBuilder().setName('poll').setDescription('Create an interactive poll').addStringOption(o=>o.setName('question').setDescription('Poll question').setMaxLength(180).setRequired(true)).addStringOption(o=>o.setName('option1').setDescription('First option').setMaxLength(80).setRequired(true)).addStringOption(o=>o.setName('option2').setDescription('Second option').setMaxLength(80).setRequired(true)).addStringOption(o=>o.setName('option3').setDescription('Third option').setMaxLength(80)).addStringOption(o=>o.setName('option4').setDescription('Fourth option').setMaxLength(80)).addStringOption(o=>o.setName('option5').setDescription('Fifth option').setMaxLength(80)),
- new SlashCommandBuilder().setName('confess').setDescription('Post an anonymous confession').addStringOption(o=>o.setName('message').setDescription('Your confession').setMaxLength(1800).setRequired(true)),
+ new SlashCommandBuilder().setName('confess').setDescription('Configure or submit a server confession').addSubcommand(s=>s.setName('send').setDescription('Submit a confession').addStringOption(o=>o.setName('message').setDescription('Your confession').setMaxLength(1800).setRequired(true)).addBooleanOption(o=>o.setName('reveal').setDescription('Show that you sent this confession'))).addSubcommand(s=>s.setName('channel').setDescription('Set the channel where confessions are posted').addChannelOption(o=>o.setName('channel').setDescription('Confession channel').addChannelTypes(ChannelType.GuildText).setRequired(true))).addSubcommand(s=>s.setName('add-word').setDescription('Block a word or phrase in confessions').addStringOption(o=>o.setName('word').setDescription('Word or phrase to block').setMaxLength(80).setRequired(true))).addSubcommand(s=>s.setName('remove-word').setDescription('Remove a blocked word or phrase').addStringOption(o=>o.setName('word').setDescription('Word or phrase to unblock').setMaxLength(80).setRequired(true))),
  new SlashCommandBuilder().setName('purge').setDescription('Bulk-delete messages with optional filters').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageMessages).addIntegerOption(o=>o.setName('amount').setDescription('Maximum messages to scan (1-100)').setMinValue(1).setMaxValue(100).setRequired(true)).addUserOption(o=>o.setName('user').setDescription('Only messages from this user')).addStringOption(o=>o.setName('contains').setDescription('Only messages containing this text').setMaxLength(100)).addBooleanOption(o=>o.setName('bots_only').setDescription('Only delete bot messages')),
  new SlashCommandBuilder().setName('cases').setDescription('View a member moderation case history').addUserOption(o=>o.setName('user').setDescription('Member to inspect').setRequired(true)),
  new SlashCommandBuilder().setName('history').setDescription('Show a member moderation history').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
@@ -570,11 +570,41 @@ client.on('interactionCreate',async i=>{
       return i.reply({content:'🧹 Deleted **'+deleted.size+'** message(s). Messages older than 14 days are automatically skipped.',ephemeral:true});
     }
     if(i.commandName==='confess'){
-      const message=i.options.getString('message',true).replace(/@/g,'@\\u200b');
-      const embed=new EmbedBuilder().setColor(UI.panel).setTitle('Anonymous confession').setDescription(message).setFooter({text:'Chug Confessions'}).setTimestamp();
+      const sub=i.options.getSubcommand();
+      if(sub==='channel'){
+        if(!canManageServer(i.member))return i.reply({content:'You need Manage Server to set the confession channel.',ephemeral:true});
+        const channel=i.options.getChannel('channel',true);
+        cfg.confessionChannelId=channel.id;saveData();
+        return i.reply({content:'Confessions will now be posted in '+channel+'.',ephemeral:true});
+      }
+      if(sub==='add-word'||sub==='remove-word'){
+        if(!canManageServer(i.member))return i.reply({content:'You need Manage Server to manage filtered words.',ephemeral:true});
+        const word=i.options.getString('word',true).normalize('NFKC').trim().replace(/\\s+/g,' ').toLowerCase();
+        if(!word)return i.reply({content:'Enter a valid word or phrase.',ephemeral:true});
+        const words=cfg.confessionFilteredWords;
+        if(sub==='add-word'){
+          if(words.includes(word))return i.reply({content:'That word or phrase is already filtered.',ephemeral:true});
+          words.push(word);saveData();
+          return i.reply({content:'Added **'+word+'** to the confession filter.',ephemeral:true});
+        }
+        const index=words.indexOf(word);
+        if(index===-1)return i.reply({content:'That word or phrase is not in the filter.',ephemeral:true});
+        words.splice(index,1);saveData();
+        return i.reply({content:'Removed **'+word+'** from the confession filter.',ephemeral:true});
+      }
+      const channel=cfg.confessionChannelId?await i.guild.channels.fetch(cfg.confessionChannelId).catch(()=>null):null;
+      if(!channel?.isTextBased())return i.reply({content:'Confessions are not configured yet. Ask a server manager to run `/confess channel` first.',ephemeral:true});
+      const raw=i.options.getString('message',true).normalize('NFKC').trim();
+      const normalized=' '+raw.toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu,' ').replace(/\\s+/g,' ').trim()+' ';
+      const blocked=cfg.confessionFilteredWords.find(word=>normalized.includes(' '+word.normalize('NFKC').toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu,' ').replace(/\\s+/g,' ').trim()+' '));
+      if(blocked)return i.reply({content:'Your confession contains a filtered word or phrase and was not posted.',ephemeral:true});
+      const reveal=i.options.getBoolean('reveal')||false;
+      const safeMessage=raw.replace(/@/g,'@\\u200b');
+      const embed=new EmbedBuilder().setColor(UI.panel).setTitle('Confession').setDescription(safeMessage).setTimestamp();
+      if(reveal)embed.setFooter({text:'Submitted by '+i.user.username});
       const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('confess:delete').setLabel('Remove confession').setStyle(ButtonStyle.Secondary));
-      await i.channel.send({embeds:[embed],components:[row],allowedMentions:{parse:[]}});
-      return i.reply({content:'Your confession has been posted anonymously.',ephemeral:true});
+      await channel.send({embeds:[embed],components:[row],allowedMentions:{parse:[]}});
+      return i.reply({content:reveal?'Your confession has been posted with your identity revealed.':'Your confession has been posted anonymously.',ephemeral:true});
     }
     if(i.commandName==='poll'){
       const question=i.options.getString('question',true);
