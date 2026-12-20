@@ -579,7 +579,7 @@ client.on('interactionCreate',async i=>{
       }
       if(sub==='add-word'||sub==='remove-word'){
         if(!canManageServer(i.member))return i.reply({content:'You need Manage Server to manage filtered words.',ephemeral:true});
-        const word=i.options.getString('word',true).normalize('NFKC').trim().replace(/\\s+/g,' ').toLowerCase();
+        const word=i.options.getString('word',true).normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
         if(!word)return i.reply({content:'Enter a valid word or phrase.',ephemeral:true});
         const words=cfg.confessionFilteredWords;
         if(sub==='add-word'){
@@ -595,11 +595,11 @@ client.on('interactionCreate',async i=>{
       const channel=cfg.confessionChannelId?await i.guild.channels.fetch(cfg.confessionChannelId).catch(()=>null):null;
       if(!channel?.isTextBased())return i.reply({content:'Confessions are not configured yet. Ask a server manager to run `/confess channel` first.',ephemeral:true});
       const raw=i.options.getString('message',true).normalize('NFKC').trim();
-      const normalized=' '+raw.toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu,' ').replace(/\\s+/g,' ').trim()+' ';
-      const blocked=cfg.confessionFilteredWords.find(word=>normalized.includes(' '+word.normalize('NFKC').toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu,' ').replace(/\\s+/g,' ').trim()+' '));
+      const normalized=' '+raw.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').replace(/\s+/g,' ').trim()+' ';
+      const blocked=cfg.confessionFilteredWords.find(word=>normalized.includes(' '+word.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').replace(/\s+/g,' ').trim()+' '));
       if(blocked)return i.reply({content:'Your confession contains a filtered word or phrase and was not posted.',ephemeral:true});
       const reveal=i.options.getBoolean('reveal')||false;
-      const safeMessage=raw.replace(/@/g,'@\\u200b');
+      const safeMessage=raw.replace(/@/g,'@\u200b');
       const embed=new EmbedBuilder().setColor(UI.panel).setTitle('Confession').setDescription(safeMessage).setTimestamp();
       if(reveal)embed.setFooter({text:'Submitted by '+i.user.username});
       const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('confess:delete').setLabel('Remove confession').setStyle(ButtonStyle.Secondary));
