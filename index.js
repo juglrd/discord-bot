@@ -322,18 +322,18 @@ client.on('interactionCreate',async i=>{
     }
 
     if(i.commandName==='config'){
-      const status=value=>value?'🟢':'⚫';
+      const status=value=>value?'✅':'❌';
       const panel=new ContainerBuilder()
         .setAccentColor(0xCEB287)
         .addTextDisplayComponents(
           new TextDisplayBuilder().setContent(
-            '-# '+i.guild.name+' settings\\n\\n'+
-            '**CONTENT FILTERS**\\n'+
-            status(cfg.nsfwFilter)+'  NSFW     '+status(cfg.goreFilter)+'  Gore\\n\\n'+
-            '**SERVER PROTECTION**\\n'+
-            status(cfg.antiSpam)+'  Anti-spam     '+status(cfg.antiInvite)+'  Anti-invite\\n\\n'+
-            '**AUDIT LOGS**\\n'+
-            (cfg.auditChannelId?'<#'+cfg.auditChannelId+'>':'Not configured')
+            '-# '+i.guild.name+' settings\n\n'+
+            '**CONTENT FILTERS**\n'+
+            status(cfg.nsfwFilter)+'  NSFW     '+status(cfg.goreFilter)+'  Gore\n\n'+
+            '**SERVER PROTECTION**\n'+
+            status(cfg.antiSpam)+'  Anti-spam     '+status(cfg.antiInvite)+'  Anti-invite\n\n'+
+            '**AUDIT LOGS**\n'+
+            (cfg.auditChannelId?'<#'+cfg.auditChannelId+'>':'⚫ Not configured')
           )
         );
       return i.reply({components:[panel],flags:MessageFlags.IsComponentsV2});
