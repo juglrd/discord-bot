@@ -5,7 +5,6 @@ const ROOT = process.env.RAILWAY_VOLUME_MOUNT_PATH || '.';
 const STORE = path.join(ROOT, 'chug-log-store.jsonl');
 const LEGACY = path.join(ROOT, 'dashboard-events.json');
 let events = [];
-let writeQueue = Promise.resolve();
 
 function normalizeEvent(item) {
   if (!item || typeof item !== 'object') return null;
@@ -60,10 +59,12 @@ export function recordDashboardEvent(guildId, category, title, severity = 'info'
   events.push(event);
   globalThis.__chugDashboardEvents = events;
   const line = JSON.stringify(event) + '\\n';
-  writeQueue = writeQueue.then(() => {
+  try {
     fs.mkdirSync(path.dirname(STORE), { recursive: true });
     fs.appendFileSync(STORE, line, 'utf8');
-  }).catch(error => console.error('[dashboard] persistent log write failed:', error?.message || error));
+  } catch (error) {
+    console.error('[dashboard] persistent log write failed:', error?.message || error);
+  }
   return event;
 }
 
