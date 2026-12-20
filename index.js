@@ -200,35 +200,35 @@ async function renderSkullCard({user,skulls,xp,level,rank,progress,nextLevelXp,b
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#070809"/><stop offset="0.58" stop-color="#0B0D10"/><stop offset="1" stop-color="#13161B"/></linearGradient>
     <radialGradient id="shade" cx="78%" cy="12%" r="78%"><stop offset="0" stop-color="#252B34" stop-opacity=".42"/><stop offset=".58" stop-color="#171B21" stop-opacity=".16"/><stop offset="1" stop-color="#090A0C" stop-opacity="0"/></radialGradient>
     <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#92979F"/><stop offset="1" stop-color="#F5F5F5"/></linearGradient>
-    <clipPath id="avatarClip"><circle cx="166" cy="205" r="88"/></clipPath>
+    <clipPath id="avatarClip"><circle cx="166" cy="205" r="94"/></clipPath>
   </defs>
   <rect width="1200" height="520" rx="28" fill="url(#bg)"/>
   <rect width="1200" height="520" rx="28" fill="url(#shade)"/>
   <rect x="2" y="2" width="1196" height="516" rx="26" fill="none" stroke="#30343A" stroke-width="2"/>
-  <circle cx="166" cy="205" r="101" fill="#23262B" stroke="#92979F" stroke-opacity=".55" stroke-width="3"/>
-  <image href="data:image/png;base64,${avatarData}" x="78" y="117" width="176" height="176" clip-path="url(#avatarClip)" preserveAspectRatio="xMidYMid slice"/>
-  ${vectorText(safeName,166,344,24,'#F5F5F5','middle',0,'medium',260)}
+  <circle cx="166" cy="205" r="108" fill="#23262B" stroke="#92979F" stroke-opacity=".55" stroke-width="3"/>
+  <image href="data:image/png;base64,${avatarData}" x="72" y="111" width="188" height="188" clip-path="url(#avatarClip)" preserveAspectRatio="xMidYMid slice"/>
+  ${vectorText(safeName,166,350,27,'#F5F5F5','middle',0,'medium',260)}
   <path d="M320 54V466" stroke="#30343A" stroke-width="2"/>
-  ${vectorText('CURRENT RANK',372,91,13,'#92979F','start',1.5,'medium')}
-  ${vectorText(rank,372,148,36,'#F5F5F5','start',0,'bold',455)}
-  ${vectorText('LEVEL '+level+'/90',1128,143,22,'#F5F5F5','end',0,'medium')}
-  ${vectorText(fmt(xp)+' XP',372,205,18,'#F5F5F5','start',0,'medium')}
-  ${vectorText(Math.round(pct)+'% COMPLETE',1128,205,13,'#92979F','end',0,'medium')}
-  <rect x="372" y="226" width="756" height="16" rx="8" fill="#30343A"/>
-  <rect x="372" y="226" width="${barWidth}" height="16" rx="8" fill="url(#accent)"/>
-  ${vectorText(nextText,372,276,13,'#92979F','start',0,'regular',650)}
+  ${vectorText('CURRENT RANK',372,94,15,'#92979F','start',1.5,'medium')}
+  ${vectorText(rank,372,153,40,'#F5F5F5','start',0,'bold',455)}
+  ${vectorText('LEVEL '+level+'/90',1128,148,24,'#F5F5F5','end',0,'medium')}
+  ${vectorText(fmt(xp)+' XP',372,211,20,'#F5F5F5','start',0,'medium')}
+  ${vectorText(Math.round(pct)+'% COMPLETE',1128,211,15,'#92979F','end',0,'medium')}
+  <rect x="372" y="226" width="756" height="19" rx="9.5" fill="#30343A"/>
+  <rect x="372" y="226" width="${barWidth}" height="19" rx="9.5" fill="url(#accent)"/>
+  ${vectorText(nextText,372,281,15,'#92979F','start',0,'regular',650)}
   <path d="M372 310H1128" stroke="#30343A" stroke-width="2" opacity=".75"/>
-  <rect x="372" y="326" width="240" height="126" rx="16" fill="#15181D" stroke="#30343A" stroke-width="1.5"/>
-  <rect x="630" y="326" width="240" height="126" rx="16" fill="#15181D" stroke="#30343A" stroke-width="1.5"/>
-  <rect x="888" y="326" width="240" height="126" rx="16" fill="#15181D" stroke="#30343A" stroke-width="1.5"/>
-  <path d="M388 327H596M646 327H854M904 327H1112" stroke="#92979F" stroke-opacity=".24" stroke-width="1.5"/>
-  ${vectorText('SKULLS',392,361,12,'#92979F','start',1.2,'medium')}
-  ${vectorText(fmt(skulls),392,416,32,'#F5F5F5','start',0,'bold',200)}
-  ${vectorText('HIGHEST SKULL COUNT',650,361,11,'#92979F','start',0.7,'medium',200)}
-  ${vectorText(fmt(bestMessage),650,416,32,'#F5F5F5','start',0,'bold',200)}
-  ${vectorText('SERVER RANK',908,361,12,'#92979F','start',1.2,'medium')}
-  ${vectorText(serverRank,908,416,30,'#F5F5F5','start',0,'bold',200)}
-  ${booster?vectorText('SERVER BOOSTER  /  2X SKULLS',1128,486,11,'#92979F','end',0.8,'medium',740):''}
+  <rect x="372" y="320" width="240" height="136" rx="16" fill="#15181D" stroke="#30343A" stroke-width="1.5"/>
+  <rect x="630" y="320" width="240" height="136" rx="16" fill="#15181D" stroke="#30343A" stroke-width="1.5"/>
+  <rect x="888" y="320" width="240" height="136" rx="16" fill="#15181D" stroke="#30343A" stroke-width="1.5"/>
+  <path d="M388 321H596M646 321H854M904 321H1112" stroke="#92979F" stroke-opacity=".24" stroke-width="1.5"/>
+  ${vectorText('SKULLS',392,359,14,'#92979F','start',1.2,'medium')}
+  ${vectorText(fmt(skulls),392,421,36,'#F5F5F5','start',0,'bold',200)}
+  ${vectorText('HIGHEST SKULL COUNT',650,359,13,'#92979F','start',0.7,'medium',200)}
+  ${vectorText(fmt(bestMessage),650,421,36,'#F5F5F5','start',0,'bold',200)}
+  ${vectorText('SERVER RANK',908,359,14,'#92979F','start',1.2,'medium')}
+  ${vectorText(serverRank,908,421,34,'#F5F5F5','start',0,'bold',200)}
+  ${booster?vectorText('SERVER BOOSTER  /  2X SKULLS',1128,490,12,'#92979F','end',0.8,'medium',740):''}
   </svg>`;
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
