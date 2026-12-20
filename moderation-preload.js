@@ -61,14 +61,13 @@ async function combinedModeration(text,attachments,c){
   const key='mod:'+norm(text)+'|'+images.map(a=>a.url.split('?')[0]).join('|');
   const hit=cached(key);
   if(hit)return reasons(hit,c);
-  const textCfg={...c,nsfwFilter:false};
-  if(text&&c.goreFilter){
+  if(text&&(c.goreFilter||c.nsfwFilter)){
     const r=await api(()=>openai.moderations.create({
       model:'omni-moderation-latest',
       input:[{type:'text',text:text.slice(0,4000)}]
     }));
     const result=r.results?.[0];
-    const textReasons=reasons(result,textCfg);
+    const textReasons=reasons(result,c);
     if(textReasons.length)return textReasons;
   }
   if(images.length){
@@ -188,6 +187,14 @@ function historyEmbed(gid,user){const items=(cfg(gid).history[user.id]||[]).slic
 function whyEmbed(gid,user){const items=(cfg(gid).history[user.id]||[]).slice(-5).reverse();return new EmbedBuilder().setTitle('🔎 Why — '+user.tag).setColor(0x5865f2).setDescription(items.length?items.map(x=>'**'+x.type+'**\\n'+(x.details?.reason||'No reason recorded')).join('\\n\\n').slice(0,3900):'No recent incidents recorded.');}
 function statsEmbed(gid){const d=dashboard.get(gid)||{},counts=d.byType||{},actions=cfg(gid).modActions||[],byStaff=new Map();for(const x of actions){const v=byStaff.get(x.moderatorId)||{total:0,actions:{}};v.total++;v.actions[x.action]=(v.actions[x.action]||0)+1;byStaff.set(x.moderatorId,v);}const staff=[...byStaff.entries()].sort((a,b)=>b[1].total-a[1].total).slice(0,8).map(([id,v],n)=>'**'+(n+1)+'.** <@'+id+'> — '+v.total+' actions').join('\\n')||'No moderator actions recorded yet.';return new EmbedBuilder().setTitle('📊 Moderator activity').setColor(0x25242a).addFields({name:'MODERATION ACTIONS',value:String(actions.length),inline:true},{name:'CONTENT SCANS',value:String(d.scans||0),inline:true},{name:'REMOVED CONTENT',value:String(d.removed||0),inline:true},{name:'STAFF LEADERBOARD',value:staff},{name:'CONTENT DETECTION BREAKDOWN',value:Object.entries(counts).map(([k,v])=>'**'+k+':** '+v).join('\\n').slice(0,1024)||'None'}).setFooter({text:'Tracks Chug moderation commands since this feature was enabled.'});}
 function panelEmbed(gid){const c=cfg(gid),d=dashboard.get(gid)||{};return new EmbedBuilder().setTitle('🛡️ Moderation dashboard').setColor(0x5865f2).addFields({name:'Prefix',value:`\`${c.prefix}\``,inline:true},{name:'NSFW',value:c.nsfwFilter?'🟢 On':'🔴 Off',inline:true},{name:'Gore',value:c.goreFilter?'🟢 On':'🔴 Off',inline:true},{name:'Anti-spam/flood',value:c.antiSpam?'🟢 On':'🔴 Off',inline:true},{name:'Scans',value:String(d.scans||0),inline:true},{name:'Removed',value:String(d.removed||0),inline:true},{name:'Spam events',value:String(d.spam||0),inline:true},{name:'Image spam',value:String(d.imageSpam||0),inline:true},);}
+export async function scanConfessionSubmission(guildId,text='',attachment=null){
+  if(!openai)return {available:false,reasons:[]};
+  const c=cfg(guildId);
+  const attachments=attachment?[{url:attachment.url,contentType:attachment.contentType,name:attachment.name||'confession-image'}]:[];
+  const found=await combinedModeration(String(text||''),attachments,c);
+  return {available:true,reasons:found};
+}
+
 export function installModeration(client){
   if(client.__advancedModerationInstalled)return;
   client.__advancedModerationInstalled=true;
