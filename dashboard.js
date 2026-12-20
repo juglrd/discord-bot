@@ -2,7 +2,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getDashboardEvents } from './dashboard-events.js';
+import { getDashboardEvents, queryDashboardEvents, exportDashboardEvents } from './dashboard-events.js';
 
 const GUILD_ID = '1501550544966127759';
 const WIDGET_URL = 'https://discord.com/api/guilds/1501550544966127759/widget.json';
@@ -142,6 +142,24 @@ export function startDashboard(client, getSettings) {
       }
       const session = readSession(req);
       if (url.pathname === '/api/me') return send(res, 200, { authenticated: Boolean(session), username: session?.username || null });
+      if (url.pathname === '/api/logs' || url.pathname === '/api/logs/export') {
+        if (!session || session.userId !== process.env.DASHBOARD_OWNER_ID) return send(res, 401, { error: 'Unauthorised' });
+        if (url.pathname === '/api/logs/export') {
+          const all = exportDashboardEvents(GUILD_ID);
+          const payload = JSON.stringify({ exportedAt: new Date().toISOString(), count: all.length, events: all }, null, 2);
+          return send(res, 200, payload, 'application/json; charset=utf-8', { 'Content-Disposition': 'attachment; filename="chug-audit-logs.json"' });
+        }
+        const result = queryDashboardEvents(GUILD_ID, {
+          page: url.searchParams.get('page'),
+          limit: url.searchParams.get('limit'),
+          category: url.searchParams.get('category'),
+          severity: url.searchParams.get('severity'),
+          q: url.searchParams.get('q'),
+          from: url.searchParams.get('from'),
+          to: url.searchParams.get('to')
+        });
+        return send(res, 200, result);
+      }
       if (url.pathname === '/api/data') {
         if (!session || session.userId !== process.env.DASHBOARD_OWNER_ID) return send(res, 401, { error: 'Unauthorised' });
         const guild = client.guilds.cache.get(GUILD_ID) || null;
