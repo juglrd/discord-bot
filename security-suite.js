@@ -69,9 +69,19 @@ function memberSignals(member,s){
  if(cases)signals.push(cases+' recorded moderation case(s)');
  return {accountDays,joinedDays,cases,signals};
 }
+function scanAccount(member,s){
+ const now=Date.now(),accountDays=Math.max(0,Math.floor((now-member.user.createdTimestamp)/86400000)),joinedDays=member.joinedTimestamp?Math.max(0,Math.floor((now-member.joinedTimestamp)/86400000)):0;
+ const cases=s.cases.filter(x=>x.targetId===member.id),watch=s.watchlist.find(x=>x.userId===member.id),reasons=[];let score=1;
+ if(accountDays<1){score+=4;reasons.push('Discord account is less than 1 day old (+4)');}else if(accountDays<7){score+=3;reasons.push('Discord account is less than 7 days old (+3)');}else if(accountDays<30){score+=1;reasons.push('Discord account is less than 30 days old (+1)');}
+ if(joinedDays<1){score+=1;reasons.push('Joined this server within the last 24 hours (+1)');}
+ if(cases.length){const points=cases.length>=4?3:cases.length>=2?2:1;score+=points;reasons.push(cases.length+' recorded moderation case(s) (+'+points+')');}
+ if(watch){score+=3;reasons.push('On the staff watchlist (+3)');}
+ score=Math.max(1,Math.min(10,score));
+ return {userId:member.id,username:member.user.username,displayName:member.displayName||member.user.globalName||member.user.username,avatar:member.user.displayAvatarURL({size:128}),isBot:member.user.bot,accountCreatedAt:new Date(member.user.createdTimestamp).toISOString(),joinedAt:member.joinedAt?.toISOString?.()||null,accountAgeDays:accountDays,serverAgeDays:joinedDays,roles:member.roles.cache.filter(r=>r.id!==member.guild.id).map(r=>r.name).slice(0,20),moderationCases:cases.length,watchlisted:Boolean(watch),watchlistReason:watch?.reason||null,riskScore:score,riskLevel:score>=7?'High':score>=4?'Medium':'Low',reasons,scannedAt:new Date(now).toISOString(),disclaimer:'This score is a staff-review aid based only on observable server and account metadata. It is not proof of misconduct.'};
+}
 function definition(){
  const c=new SlashCommandBuilder().setName('chugsec').setDescription('Chug security centre').setDefaultMemberPermissions(P.ManageGuild);
- c.addSubcommand(s=>s.setName('scan').setDescription('Scan risky server permissions'));
+ c.addSubcommand(s=>s.setName('scan').setDescription('Scan server permissions or inspect a member account').addUserOption(o=>o.setName('user').setDescription('Member account to scan')));
  c.addSubcommand(s=>s.setName('panic').setDescription('Enable or disable emergency lockdown').addStringOption(o=>o.setName('state').setDescription('on or off').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})));
  c.addSubcommand(s=>s.setName('backup').setDescription('Create a server configuration snapshot'));
  c.addSubcommand(s=>s.setName('backups').setDescription('List recent server backups'));
@@ -92,6 +102,15 @@ async function handle(i){
  if(!staff(i.member))return i.reply({content:'You need Manage Server to use Chug Security.',ephemeral:true});
  const s=cfg(i.guild.id),sub=i.options.getSubcommand();
  if(sub==='scan'){
+  const target=i.options.getUser('user');
+  if(target){
+   const member=await i.guild.members.fetch(target.id).catch(()=>null);
+   if(!member)return i.reply({content:'That user is not currently in this server.',ephemeral:true});
+   const result=scanAccount(member,s);s.accountScans=Array.isArray(s.accountScans)?s.accountScans:[];s.accountScans.push({...result,scannedBy:i.user.id});s.accountScans=s.accountScans.slice(-1000);save();
+   logEvent(i.guild.id,'Member account scan completed',result.riskLevel==='High'?'warning':'info','Risk '+result.riskScore+'/10 · '+result.riskLevel+'. '+(result.reasons.join('; ')||'No elevated indicators.'),i.user.id,[{name:'Member ID',value:member.id},{name:'Risk score',value:result.riskScore+'/10'},{name:'Risk level',value:result.riskLevel}]);
+   const lines=result.reasons.length?result.reasons.map(x=>'• '+clean(x,180)).join('\\n'):'• No elevated indicators detected.';
+   return i.reply({embeds:[makeEmbed('Account scan · '+clean(result.displayName,70), '**Risk score:** '+result.riskScore+'/10 · **'+result.riskLevel+'**\\n**Account age:** '+result.accountAgeDays+' days\\n**Server tenure:** '+result.serverAgeDays+' days\\n**Recorded cases:** '+result.moderationCases+'\\n**Watchlist:** '+(result.watchlisted?'Yes':'No')+'\\n\\n**Signals**\\n'+lines+'\\n\\n'+result.disclaimer,result.riskLevel==='High'?0xd66a70:result.riskLevel==='Medium'?0xd6a85c:0x6fba8b)],ephemeral:true});
+  }
   const x=scan(i.guild), lines=x.findings.slice(0,20).map(f=>(f.critical?'🔴 ':'🟠 ')+'**'+clean(f.title,80)+'** — '+clean(f.detail,250));
   logEvent(i.guild.id,'Permission scan completed',x.findings.length?'warning':'success',x.findings.length+' finding(s).',i.user.id,[{name:'Security score',value:x.score+'/100'}]);
   return i.reply({embeds:[makeEmbed('Permission Scanner · '+x.score+'/100',lines.join('\n')||'No high-risk permission grants detected.',x.findings.length?0xd6a85c:0x6fba8b).addFields({name:'Administrator roles',value:String(x.admins),inline:true},{name:'Findings',value:String(x.findings.length),inline:true})],ephemeral:true});
@@ -162,7 +181,7 @@ function install(client){
   if(watch)await sendAuditLog(m.guild,makeEmbed('Watchlisted member joined','<@'+m.id+'> joined. Staff note: '+clean(watch.reason,400),0xd6a85c)).catch(()=>{});
  }catch(e){console.error('[chug-security] join check failed:',e?.message||e);}});
  client.on('guildAuditLogEntryCreate',(entry,guild)=>{try{if(!entry.targetId)return;if([AuditLogEvent.MemberBanAdd,AuditLogEvent.MemberKick].includes(entry.action)){addCase(guild,entry.targetId,entry.executorId,entry.action===AuditLogEvent.MemberBanAdd?'Ban':'Kick',entry.reason||'No reason supplied','Discord audit log');return;}if(entry.action===AuditLogEvent.MemberUpdate&&entry.changes?.some(x=>x.key==='communication_disabled_until'&&x.new)){addCase(guild,entry.targetId,entry.executorId,'Timeout',entry.reason||'No reason supplied','Discord audit log');}}catch(e){console.error('[chug-security] audit case capture failed:',e?.message||e);}});
- client.once('ready',()=>{setTimeout(async()=>{for(const g of client.guilds.cache.values()){try{const existing=await g.commands.fetch();if(!existing.some(x=>x.name==='chugsec')){await g.commands.create(definition());console.log('[chug-security] /chugsec registered in '+g.id);}else console.log('[chug-security] /chugsec already registered in '+g.id);}catch(e){console.error('[chug-security] command registration failed:',e?.message||e);}}},8000);setInterval(async()=>{for(const g of client.guilds.cache.values()){const s=cfg(g.id);if(Date.now()-Number(s.lastWeeklyReport||0)<7*86400000)continue;const x=scan(g),cases=s.cases.filter(c=>Date.now()-new Date(c.at).getTime()<7*86400000),inc=s.incidents.filter(c=>Date.now()-new Date(c.at).getTime()<7*86400000);await sendAuditLog(g,makeEmbed('Weekly Chug security report','**Security score:** '+x.score+'/100\n**Permission findings:** '+x.findings.length+'\n**Cases this week:** '+cases.length+'\n**Incidents this week:** '+inc.length+'\n**Watchlisted members:** '+s.watchlist.length)).catch(()=>{});logEvent(g.id,'Weekly security report generated','info','Score '+x.score+'/100; '+cases.length+' cases; '+inc.length+' incidents.',client.user?.id);s.lastWeeklyReport=Date.now();save();}},6*60*60*1000);});
+ client.once('ready',()=>{setTimeout(async()=>{for(const g of client.guilds.cache.values()){try{const existing=await g.commands.fetch();const current=existing.find(x=>x.name==='chugsec');if(!current){await g.commands.create(definition());console.log('[chug-security] /chugsec registered in '+g.id);}else{await g.commands.edit(current.id,definition());console.log('[chug-security] /chugsec updated in '+g.id);}}catch(e){console.error('[chug-security] command registration failed:',e?.message||e);}}},8000);setInterval(async()=>{for(const g of client.guilds.cache.values()){const s=cfg(g.id);if(Date.now()-Number(s.lastWeeklyReport||0)<7*86400000)continue;const x=scan(g),cases=s.cases.filter(c=>Date.now()-new Date(c.at).getTime()<7*86400000),inc=s.incidents.filter(c=>Date.now()-new Date(c.at).getTime()<7*86400000);await sendAuditLog(g,makeEmbed('Weekly Chug security report','**Security score:** '+x.score+'/100\n**Permission findings:** '+x.findings.length+'\n**Cases this week:** '+cases.length+'\n**Incidents this week:** '+inc.length+'\n**Watchlisted members:** '+s.watchlist.length)).catch(()=>{});logEvent(g.id,'Weekly security report generated','info','Score '+x.score+'/100; '+cases.length+' cases; '+inc.length+' incidents.',client.user?.id);s.lastWeeklyReport=Date.now();save();}},6*60*60*1000);});
 }
 const originalLogin=Client.prototype.login;
 Client.prototype.login=async function(token){install(this);return originalLogin.call(this,token);};
