@@ -119,7 +119,7 @@ async function findExecutor(guild, type, targetId) {
   const now = Date.now();
   // Never guess an executor from an unrelated audit entry.
   return [...logs.entries.values()].find(entry =>
-    entry.target?.id === targetId &&
+    (entry.target?.id === targetId || entry.extra?.channel?.id === targetId) &&
     now - entry.createdTimestamp >= 0 &&
     now - entry.createdTimestamp < 15_000
   ) || null;
@@ -287,7 +287,15 @@ export async function handleAntiNukeCommand(i) {
   });
 }
 export function installAntiNuke(client) {
-  for (const guild of client.guilds.cache.values()) for (const channel of guild.channels.cache.values()) rememberChannel(channel);
+  const snapshotGuild = guild => {
+    for (const channel of guild.channels.cache.values()) rememberChannel(channel);
+    for (const role of guild.roles.cache.values()) rememberRole(role);
+  };
+  // This installer runs before login; populate snapshots once Discord is ready.
+  client.once('ready', () => {
+    for (const guild of client.guilds.cache.values()) snapshotGuild(guild);
+  });
+  for (const guild of client.guilds.cache.values()) snapshotGuild(guild);
   client.on('channelCreate', channel => { rememberChannel(channel); const guild = channel.guild; if (cfg(guild.id).enabled) auditAndTrack(guild, 'channelCreate', AuditLogEvent.ChannelCreate, channel.id, 'Channel created: **' + channel.name + '**', [channel]).catch(() => {}); });
   client.on('channelUpdate', (oldChannel, channel) => {
     if (cfg(channel.guild.id).enabled) {
