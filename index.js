@@ -696,8 +696,6 @@ client.on('messageCreate', async message => {
     if (cfg.antiSpam === false) return;
     if (!message.channel?.isTextBased() || !message.channel.messages) return;
     if (!message.guild.members.me?.permissionsIn(message.channel).has(PermissionsBitField.Flags.ManageMessages)) return;
-    if (message.member.permissions.has(PermissionsBitField.Flags.ManageMessages) ||
-        message.member.permissions.has(PermissionsBitField.Flags.Administrator)) return;
 
     const normalized = String(message.content || '').trim().replace(/\\s+/g, ' ').toLowerCase();
     if (normalized.length < 2) return;
