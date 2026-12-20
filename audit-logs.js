@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { WebhookClient, EmbedBuilder, PermissionsBitField, AuditLogEvent } from 'discord.js';
+import { recordDashboardEvent } from './dashboard-events.js';
 
 const DATA_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH
   ? (process.env.RAILWAY_VOLUME_MOUNT_PATH.endsWith('/') ? process.env.RAILWAY_VOLUME_MOUNT_PATH.slice(0,-1) : process.env.RAILWAY_VOLUME_MOUNT_PATH) + '/settings.json'
@@ -74,7 +75,9 @@ function makeLog(guild, data) {
   return embed;
 }
 async function emit(guild, data) {
-  if (guild) return sendAuditLog(guild, makeLog(guild, data));
+  if (!guild) return;
+  recordDashboardEvent(guild.id, 'audit', data.title || 'Audit event', data.color === C.danger ? 'danger' : data.color === C.warning ? 'warning' : 'info', data.description || '');
+  return sendAuditLog(guild, makeLog(guild, data));
 }
 async function findExecutor(guild, type, targetId) {
   try {
