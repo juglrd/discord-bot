@@ -10,7 +10,7 @@ const openai = process.env.OPENAI_API_KEY ? new OpenAI({ apiKey: process.env.OPE
 const DATA_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH
   ? (process.env.RAILWAY_VOLUME_MOUNT_PATH.endsWith('/') ? process.env.RAILWAY_VOLUME_MOUNT_PATH.slice(0,-1) : process.env.RAILWAY_VOLUME_MOUNT_PATH) + '/settings.json'
   : './settings.json';
-const DEFAULTS = { prefix: "'", nsfwFilter: true, goreFilter: true, auditChannelId: null, antiInvite: true, antiSpam: true, privacyProtection: false, privacyScope: 'both', warnings: {}, channelModes: {}, history: {} };
+const DEFAULTS = { prefix: "'", nsfwFilter: true, goreFilter: true, auditChannelId: null, antiInvite: true, antiSpam: true, privacyProtection: false, privacyScope: 'both', warnings: {}, channelModes: {}, history: {}, modActions: [] };
 function spamFingerprint(text=''){return norm(text).replace(/[^a-z0-9\s]/g,'').replace(/\s+/g,' ').trim();}
 const cache = new Map(), userRate = new Map(), spam = new Map(), mentionSpam = new Map(), imageSpam = new Map(), repeatedSpam = new Map(), activeSpam = new Map(), historyRuntime = new Map(), imageFingerprints = new Map(), dashboard = new Map(), queue = [];
 let active = 0;
@@ -34,6 +34,7 @@ const data=globalThis.__juglrdBotSettings ??= load();
 function save(){try{fs.writeFileSync(DATA_FILE,JSON.stringify(data,null,2));}catch(e){console.error('[mod] settings save failed:',e.message);}}
 function cfg(gid){if(!data[gid])data[gid]=structuredClone(DEFAULTS);data[gid]={...DEFAULTS,...data[gid],warnings:data[gid].warnings||{},channelModes:data[gid].channelModes||{},history:data[gid].history||{}};return data[gid];}
 function channelMode(gid,cid){return cfg(gid).channelModes?.[cid]||'normal';}
+function recordModAction(gid,moderatorId,targetId,action){const c=cfg(gid);c.modActions.push({moderatorId,targetId,action,at:new Date().toISOString()});c.modActions=c.modActions.slice(-500);save();}
 function addHistory(gid,uid,item){const c=cfg(gid),a=c.history[uid]||[];a.push({...item,at:item.at||new Date().toISOString()});c.history[uid]=a.slice(-MAX_HISTORY);save();}
 function addEvent(gid,cid,type){const d=dashboard.get(gid)||{};d.byType=d.byType||{};d.byType[type]=(d.byType[type]||0)+1;d.byChannel=d.byChannel||{};d.byChannel[cid]=(d.byChannel[cid]||0)+1;dashboard.set(gid,d);}
 function mod(member){return !!(member?.permissions.has(PermissionsBitField.Flags.ManageGuild)||member?.permissions.has(PermissionsBitField.Flags.ManageMessages)||member?.permissions.has(PermissionsBitField.Flags.Administrator));}
@@ -185,7 +186,7 @@ async function spamScan(message){const c=cfg(message.guild.id);if(!c.antiSpam||m
 function incidentWeight(at){const age=Math.max(0,Date.now()-new Date(at).getTime());if(age<7*86400000)return 1;if(age<30*86400000)return 0.75;if(age<90*86400000)return 0.4;return 0.1;}
 function historyEmbed(gid,user){const items=(cfg(gid).history[user.id]||[]).slice(-10).reverse(),all=cfg(gid).history[user.id]||[];const weight=Math.round(Math.min(100,all.reduce((n,x)=>n+incidentWeight(x.at),0)*10));const timeline=items.map(x=>'• <t:'+Math.floor(new Date(x.at).getTime()/1000)+':R> — **'+x.type+'** — <#'+x.channelId+'>').join('\n')||'No incidents recorded.';return new EmbedBuilder().setTitle('🛡️ Moderation History — '+user.tag).setColor(0x5865f2).addFields({name:'Incidents',value:String(all.length),inline:true},{name:'Current activity weight',value:String(weight),inline:true},{name:'Recent incidents',value:timeline.slice(0,1024)}).setFooter({text:'Older incidents contribute less to the current activity weight.'});}
 function whyEmbed(gid,user){const items=(cfg(gid).history[user.id]||[]).slice(-5).reverse();return new EmbedBuilder().setTitle('🔎 Why — '+user.tag).setColor(0x5865f2).setDescription(items.length?items.map(x=>'**'+x.type+'**\\n'+(x.details?.reason||'No reason recorded')).join('\\n\\n').slice(0,3900):'No recent incidents recorded.');}
-function statsEmbed(gid){const d=dashboard.get(gid)||{},counts=d.byType||{};return new EmbedBuilder().setTitle('📊 Moderation statistics').setColor(0x5865f2).addFields({name:'Scans',value:String(d.scans||0),inline:true},{name:'Removed',value:String(d.removed||0),inline:true},{name:'Spam events',value:String(d.spam||0),inline:true},{name:'Image spam',value:String(d.imageSpam||0),inline:true},{name:'Detection breakdown',value:Object.entries(counts).map(([k,v])=>'**'+k+':** '+v).join('\\n').slice(0,1024)||'None'});}
+function statsEmbed(gid){const d=dashboard.get(gid)||{},counts=d.byType||{},actions=cfg(gid).modActions||[],byStaff=new Map();for(const x of actions){const v=byStaff.get(x.moderatorId)||{total:0,actions:{}};v.total++;v.actions[x.action]=(v.actions[x.action]||0)+1;byStaff.set(x.moderatorId,v);}const staff=[...byStaff.entries()].sort((a,b)=>b[1].total-a[1].total).slice(0,8).map(([id,v],n)=>'**'+(n+1)+'.** <@'+id+'> — '+v.total+' actions').join('\\n')||'No moderator actions recorded yet.';return new EmbedBuilder().setTitle('📊 Moderator activity').setColor(0x25242a).addFields({name:'MODERATION ACTIONS',value:String(actions.length),inline:true},{name:'CONTENT SCANS',value:String(d.scans||0),inline:true},{name:'REMOVED CONTENT',value:String(d.removed||0),inline:true},{name:'STAFF LEADERBOARD',value:staff},{name:'CONTENT DETECTION BREAKDOWN',value:Object.entries(counts).map(([k,v])=>'**'+k+':** '+v).join('\\n').slice(0,1024)||'None'}).setFooter({text:'Tracks Chug moderation commands since this feature was enabled.'});}
 function panelEmbed(gid){const c=cfg(gid),d=dashboard.get(gid)||{};return new EmbedBuilder().setTitle('🛡️ Moderation dashboard').setColor(0x5865f2).addFields({name:'Prefix',value:`\`${c.prefix}\``,inline:true},{name:'NSFW',value:c.nsfwFilter?'🟢 On':'🔴 Off',inline:true},{name:'Gore',value:c.goreFilter?'🟢 On':'🔴 Off',inline:true},{name:'Anti-spam/flood',value:c.antiSpam?'🟢 On':'🔴 Off',inline:true},{name:'Scans',value:String(d.scans||0),inline:true},{name:'Removed',value:String(d.removed||0),inline:true},{name:'Spam events',value:String(d.spam||0),inline:true},{name:'Image spam',value:String(d.imageSpam||0),inline:true},);}
 export function installModeration(client){
   if(client.__advancedModerationInstalled)return;
@@ -214,7 +215,7 @@ export function installModeration(client){
   globalThis.__juglrdModerationInteractionHandler=async i=>{
     if(!i.isChatInputCommand()||!i.inGuild())return;
     if(i.commandName!=='blacklist'&&globalThis.__juglrdCommandGuard?.isBlacklisted(i.guild.id,i.user.id))return i.reply({content:"❌ You are command blacklisted and cannot use this bot's commands.",ephemeral:true}).catch(()=>{});
-    if(i.commandName==='modpanel'||i.commandName==='modstats'||i.commandName==='history'||i.commandName==='why'||i.commandName==='channelmode'||i.commandName==='privacyprotection'){
+    if(i.commandName==='modpanel'||i.commandName==='modstats'||i.commandName==='history'||i.commandName==='cases'||i.commandName==='why'||i.commandName==='channelmode'||i.commandName==='privacyprotection'){
       if(!mod(i.member))return i.reply({content:'❌ Moderator permission required.',ephemeral:true});
       if(i.commandName==='privacyprotection'){
         const c=cfg(i.guild.id),state=i.options.getString('state',true),scope=i.options.getString('scope',true);
@@ -224,7 +225,7 @@ export function installModeration(client){
       if(i.commandName==='modpanel')return i.reply({embeds:[panelEmbed(i.guild.id)],ephemeral:true});
       if(i.commandName==='modstats')return i.reply({embeds:[statsEmbed(i.guild.id)],ephemeral:true});
       const user=i.options.getUser('user');
-      if(i.commandName==='history')return i.reply({embeds:[historyEmbed(i.guild.id,user)],ephemeral:true});
+      if(i.commandName==='history'||i.commandName==='cases')return i.reply({embeds:[historyEmbed(i.guild.id,user)],ephemeral:true});
       if(i.commandName==='why')return i.reply({embeds:[whyEmbed(i.guild.id,user)],ephemeral:true});
       const mode=i.options.getString('mode'),c=cfg(i.guild.id);
       c.channelModes[i.channel.id]=mode;
