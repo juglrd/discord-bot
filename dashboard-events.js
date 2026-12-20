@@ -5,6 +5,11 @@ const ROOT = process.env.RAILWAY_VOLUME_MOUNT_PATH || '.';
 const STORE = path.join(ROOT, 'chug-log-store.jsonl');
 const LEGACY = path.join(ROOT, 'dashboard-events.json');
 let events = [];
+let dashboardEventSink = null;
+
+export function setDashboardEventSink(handler) {
+  dashboardEventSink = typeof handler === 'function' ? handler : null;
+}
 
 function normalizeEvent(item) {
   if (!item || typeof item !== 'object') return null;
@@ -72,6 +77,11 @@ export function recordDashboardEvent(guildId, category, title, severity = 'info'
     fs.appendFileSync(STORE, line, 'utf8');
   } catch (error) {
     console.error('[dashboard] persistent log write failed:', error?.message || error);
+  }
+  if (dashboardEventSink) {
+    Promise.resolve().then(() => dashboardEventSink(event)).catch(error => {
+      console.error('[dashboard] Discord audit mirror failed:', error?.message || error);
+    });
   }
   return event;
 }
