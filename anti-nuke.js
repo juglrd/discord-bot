@@ -5,10 +5,7 @@ import { AuditLogEvent, ChannelType, EmbedBuilder, PermissionsBitField, SlashCom
 const DATA_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH
   ? path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'anti-nuke.json')
   : './anti-nuke.json';
-const MAIN_SETTINGS_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH ? path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'settings.json') : './settings.json';
-let mainSettings = {};
-try { mainSettings = JSON.parse(fs.readFileSync(MAIN_SETTINGS_FILE, 'utf8')); } catch {}
-const WINDOW_MS = 10_000;
+const MAIN_SETTINGS_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH ? path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'settings.json') : './settings.json';\nlet mainSettings = {};\ntry { mainSettings = JSON.parse(fs.readFileSync(MAIN_SETTINGS_FILE, 'utf8')); } catch {}\nconst WINDOW_MS = 10_000;
 const DEFAULT_THRESHOLDS = { ban: 5, kick: 5, channelDelete: 3, channelCreate: 5 };
 const DEFAULTS = { enabled: false, logChannelId: null, trustedUserIds: [], thresholds: DEFAULT_THRESHOLDS };
 let settings = {};
@@ -101,15 +98,13 @@ async function containExecutor(guild, executor, reason) {
 }
 async function track(guild, action, executor, details, affected = []) {
   if (!executor) {
-    await log(guild, 'Anti-nuke detection', details + '\
-Executor could not be verified from audit logs.', 0xe0a33a);
+    await log(guild, 'Anti-nuke detection', details + '\\nExecutor could not be verified from audit logs.', 0xe0a33a);
     return;
   }
   const c = cfg(guild.id);
   if (!c.enabled) return;
   if (executor.id === guild.ownerId || executor.id === guild.client.user.id || c.trustedUserIds.includes(executor.id)) {
-    await log(guild, 'Protected activity logged', details + '\
-Actor: <@' + executor.id + '> (trusted/owner)', 0x92979f);
+    await log(guild, 'Protected activity logged', details + '\\nActor: <@' + executor.id + '> (trusted/owner)', 0x92979f);
     return;
   }
   const key = guild.id + ':' + executor.id + ':' + action;
@@ -118,16 +113,11 @@ Actor: <@' + executor.id + '> (trusted/owner)', 0x92979f);
   recent.push({ at: now, item: affected.at(-1) || null });
   buckets.set(key, recent);
   const threshold = c.thresholds[action];
-  await log(guild, 'Anti-nuke activity detected', details + '\
-Actor: <@' + executor.id + '>\
-Count: **' + recent.length + '** / ' + (threshold || 'log only'), 0xe0a33a);
+  await log(guild, 'Anti-nuke activity detected', details + '\\nActor: <@' + executor.id + '>\\nCount: **' + recent.length + '** / ' + (threshold || 'log only'), 0xe0a33a);
   if (!threshold || recent.length < threshold) return;
   buckets.delete(key);
   const outcome = await containExecutor(guild, executor, 'Chug anti-nuke: ' + action + ' threshold exceeded');
-  await log(guild, '🚨 Anti-nuke response triggered', '**Action:** ' + action + '\
-**Actor:** <@' + executor.id + '>\
-**Threshold:** ' + threshold + ' actions in 10 seconds\
-**Response:** ' + outcome, 0xed4245);
+  await log(guild, '🚨 Anti-nuke response triggered', '**Action:** ' + action + '\\n**Actor:** <@' + executor.id + '>\\n**Threshold:** ' + threshold + ' actions in 10 seconds\\n**Response:** ' + outcome, 0xed4245);
   if (action === 'channelDelete') {
     const ids = recent.map(x => x.item).filter(Boolean);
     for (const id of [...new Set(ids)]) {
@@ -155,10 +145,7 @@ async function auditAndTrack(guild, action, auditType, targetId, details, affect
   setTimeout(() => recentActions.delete(dedupe), 15_000);
   await track(guild, action, executor, details, affected);
 }
-export function setAntiNukeLogChannel(guildId, channelId) {
-  const c = cfg(guildId); c.logChannelId = channelId; save();
-}
-export function antiNukeCommand() {
+export function setAntiNukeLogChannel(guildId, channelId) {\n  const c = cfg(guildId); c.logChannelId = channelId; save();\n}\nexport function antiNukeCommand() {
   return new SlashCommandBuilder().setName('antinuke').setDescription('Configure Chug anti-nuke protection')
     .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild)
     .addSubcommand(s => s.setName('on').setDescription('Enable anti-nuke protection'))
@@ -182,12 +169,7 @@ export async function handleAntiNukeCommand(i) {
     await log(i.guild, 'Anti-nuke disabled', 'Protection has been turned off.', 0xe0a33a);
     return i.reply({ content: 'Anti-nuke protection disabled.', ephemeral: true });
   }
-  return i.reply({ embeds: [logEmbed('Anti-nuke status', '**Status:** ' + (c.enabled ? 'Enabled' : 'Disabled') + '\
-**Audit channel:** ' + (c.logChannelId ? '<#' + c.logChannelId + '>' : 'Not set') + '\
-**Ban/kick:** 5 / 10s\
-**Channel delete:** 3 / 10s\
-**Channel create:** 5 / 10s\
-**Role create/delete/update:** 4 / 10s')], ephemeral: true });
+  return i.reply({ embeds: [logEmbed('Anti-nuke status', '**Status:** ' + (c.enabled ? 'Enabled' : 'Disabled') + '\\n**Audit channel:** ' + (c.logChannelId ? '<#' + c.logChannelId + '>' : 'Not set') + '\\n**Ban/kick:** 5 / 10s\\n**Channel delete:** 3 / 10s\\n**Channel create:** 5 / 10s\\n**Role create/delete/update:** 4 / 10s')], ephemeral: true });
 }
 export function installAntiNuke(client) {
   for (const guild of client.guilds.cache.values()) for (const channel of guild.channels.cache.values()) rememberChannel(channel);
