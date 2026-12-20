@@ -927,7 +927,7 @@ client.on('interactionCreate',async i=>{
         const reference=i.options.getString('reference',true).trim().replace(/^#/, ''),record=cfg.confessionRecords?.[reference];
         if(!record)return i.reply({content:'No confession found for reference #'+reference+'.',ephemeral:true});
         const status=record.status||(record.deleted?'removed':'pending');
-        const embed=brandEmbed(new EmbedBuilder().setColor(statusColor(status)).setTitle('Confession #'+reference).setDescription('**Status:** '+status.toUpperCase()+'\n**Submitter:** <@'+record.userId+'>\n**Post:** https://discord.com/channels/'+i.guild.id+'/'+record.channelId+'/'+record.messageId+'\n**Reports:** '+(record.reports?.length||0)+'\n**Blacklisted:** '+(record.blacklisted?'Yes':'No')+(record.removalReason?'\n**Removal reason:** '+record.removalReason:'')).setTimestamp(new Date(record.createdAt||Date.now()));
+        const embed=brandEmbed(new EmbedBuilder().setColor(statusColor(status)).setTitle('Confession #'+reference).setDescription('**Status:** '+status.toUpperCase()+'\n**Submitter:** <@'+record.userId+'>\n**Post:** https://discord.com/channels/'+i.guild.id+'/'+record.channelId+'/'+record.messageId+'\n**Reports:** '+(record.reports?.length||0)+'\n**Blacklisted:** '+(record.blacklisted?'Yes':'No')+(record.removalReason?'\n**Removal reason:** '+record.removalReason:'')).setTimestamp(new Date(record.createdAt||Date.now())),(i.guild.name||'Server')+' • Chug Confessions');
         return i.reply({embeds:[embed],ephemeral:true,allowedMentions:{parse:[]}});
       }
       const error=await confessionEntryError(i.guild,i.user);
