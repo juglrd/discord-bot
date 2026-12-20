@@ -343,12 +343,12 @@ client.on('interactionCreate',async i=>{
         .addFields(
           {
             name:'CONTENT FILTERS',
-            value:'**NSFW**  '+status(cfg.nsfwFilter)+'\\n**Gore**  '+status(cfg.goreFilter),
+            value:'**NSFW**  '+status(cfg.nsfwFilter)+'\n**Gore**  '+status(cfg.goreFilter),
             inline:true
           },
           {
             name:'SERVER PROTECTION',
-            value:'**Anti-spam**  '+status(cfg.antiSpam)+'\\n**Anti-invite**  '+status(cfg.antiInvite),
+            value:'**Anti-spam**  '+status(cfg.antiSpam)+'\n**Anti-invite**  '+status(cfg.antiInvite),
             inline:true
           },
           {
