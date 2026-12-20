@@ -301,12 +301,13 @@ async function renderSkullLeaderboardCard(guild,viewerId,page=0){
     const name=svgEscape(member?.displayName||user?.globalName||user?.username||('User '+entry.uid.slice(-4)));
     const y=218+index*62,avatarTop=y-39;
     rows.push(`
-      <rect x="64" y="${y-42}" width="1072" height="54" rx="14" fill="${index===0?'#242932':'#171A1F'}" stroke="${index===0?'#626B78':'#30343A'}" stroke-width="1.5"/>
-      <circle cx="112" cy="${y-15}" r="20" fill="#30343A"/>
-      ${vectorText('#'+(index+1),112,y-9,15,'#F5F5F5','middle',0,'bold',42)}
-      <circle cx="178" cy="${y-15}" r="24" fill="#30343A"/>
+      <rect x="64" y="${y-42}" width="1072" height="54" rx="14" fill="${index===0?'#29251B':index===1?'#202329':index===2?'#29211D':'#171A1F'}" stroke="${index===0?'#B99A55':index===1?'#737D8B':index===2?'#9A7055':'#30343A'}" stroke-opacity="${index<3?'.72':'1'}" stroke-width="1.5"/>
+      <circle cx="112" cy="${y-15}" r="20" fill="${index===0?'#B99A55':index===1?'#737D8B':index===2?'#9A7055':'#30343A'}"/>
+      ${vectorText(String(index+1),112,y-9,16,index<3?'#101216':'#F5F5F5','middle',0,'bold',42)}
+      <circle cx="178" cy="${y-15}" r="24" fill="#30343A" stroke="${index===0?'#B99A55':index===1?'#737D8B':index===2?'#9A7055':'#30343A'}" stroke-width="2"/>
       ${vectorText(name,218,y-8,22,'#F5F5F5','start',0,'medium',610)}
-      ${vectorText(fmt(entry.total)+(winsPage?' WINS':' SKULLS'),1098,y-8,19,'#C8CDD4','end',0,'bold',240)}
+      ${vectorText(fmt(entry.total),1040,y-8,21,'#F5F5F5','end',0,'bold',190)}
+      ${vectorText(winsPage?'WINS':'SKULLS',1098,y-8,12,'#92979F','end',1,'medium',90)}
     `);
     if(user){
       try{
@@ -330,7 +331,9 @@ async function renderSkullLeaderboardCard(guild,viewerId,page=0){
     <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#08090B"/><stop offset="1" stop-color="#171B21"/></linearGradient><linearGradient id="line" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#737D8B"/><stop offset="1" stop-color="#E5E8EC"/></linearGradient></defs>
     <rect width="1200" height="900" rx="28" fill="url(#bg)"/><rect x="2" y="2" width="1196" height="896" rx="26" fill="none" stroke="#30343A" stroke-width="2"/>
     ${vectorText(heading,64,94,34,'#F5F5F5','start',0,'bold',930)}
-    <circle cx="1090" cy="91" r="39" fill="#30343A"/>
+    <rect x="968" y="56" width="168" height="68" rx="16" fill="#171A1F" stroke="#30343A"/>
+    ${vectorText('TOP '+Math.min(all.length,10)+' / '+all.length,1052,84,20,'#F5F5F5','middle',0,'bold',145)}
+    ${vectorText('RANKED MEMBERS',1052,105,10,'#92979F','middle',1,'medium',145)}
     ${vectorText(sub,66,137,16,'#92979F','start',1.5,'medium',900)}
     <rect x="64" y="158" width="1072" height="3" rx="1.5" fill="url(#line)"/>
     ${rows.join('')}${empty}
@@ -656,8 +659,11 @@ client.on('interactionCreate',async i=>{
       await i.deferUpdate();
       const page=Number(pageText)===1?1:0;
       const png=await renderSkullLeaderboardCard(i.guild,ownerId,page);
-      const button=new ButtonBuilder().setCustomId('skulltop:page:'+ownerId+':'+(page===0?1:0)).setLabel(page===0?'Next page':'Previous page').setStyle(ButtonStyle.Secondary);
-      return await i.editReply({files:[new AttachmentBuilder(png,{name:'skull-leaderboard.png'})],attachments:[],components:[new ActionRowBuilder().addComponents(button)],allowedMentions:{parse:[]}});
+      const buttons=new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('skulltop:page:'+ownerId+':0').setLabel('💀 Skull Count').setStyle(page===0?ButtonStyle.Primary:ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('skulltop:page:'+ownerId+':1').setLabel('🏆 Farming Wins').setStyle(page===1?ButtonStyle.Primary:ButtonStyle.Secondary)
+      );
+      return await i.editReply({files:[new AttachmentBuilder(png,{name:'skull-leaderboard.png'})],attachments:[],components:[buttons],allowedMentions:{parse:[]}});
     }catch(error){
       console.error('[skulltop] page update failed:',error?.stack||error);
       return i.followUp({content:'Could not load that leaderboard page. Please try again.',ephemeral:true}).catch(()=>{});
@@ -952,7 +958,10 @@ client.on('interactionCreate',async i=>{
     if(i.commandName==='skulltop'){
       await i.deferReply();
       const png=await renderSkullLeaderboardCard(i.guild,i.user.id,0);
-      return i.editReply({files:[new AttachmentBuilder(png,{name:'skull-leaderboard.png'})],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('skulltop:page:'+i.user.id+':1').setLabel('Next page').setStyle(ButtonStyle.Secondary))],allowedMentions:{parse:[]}});
+      return i.editReply({files:[new AttachmentBuilder(png,{name:'skull-leaderboard.png'})],components:[new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('skulltop:page:'+i.user.id+':0').setLabel('💀 Skull Count').setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId('skulltop:page:'+i.user.id+':1').setLabel('🏆 Farming Wins').setStyle(ButtonStyle.Secondary)
+      )],allowedMentions:{parse:[]}});
     }
     if(i.commandName==='skullfarm'){const sub=i.options.getSubcommand();if(sub==='abort'){const b=Object.values(cfg.skullBattles||{}).find(x=>x.status==='active'&&x.threadId===i.channelId);if(!b||![b.challengerId,b.challengedId].includes(i.user.id))return i.reply({content:'You are not in an active farming session in this thread.',ephemeral:true});await i.deferReply({ephemeral:true});await finishSkullBattle(i.guild,b.id,i.user.id);return i.editReply('You forfeited the farming session. Your opponent wins.');}const target=i.options.getUser('user',true);if(target.bot||target.id===i.user.id)return i.reply({content:'Choose another human member.',ephemeral:true});if(!await i.guild.members.fetch(target.id).catch(()=>null))return i.reply({content:'That user must be a member of this server.',ephemeral:true});const active=Object.values(cfg.skullBattles||{}).find(b=>(b.status==='active'||(b.status==='pending'&&Date.now()-b.createdAt<300000))&&([b.challengerId,b.challengedId].includes(i.user.id)||[b.challengerId,b.challengedId].includes(target.id)));if(active)return i.reply({content:'You or that member already has a pending or active farming session.',ephemeral:true});if(!i.channel?.threads)return i.reply({content:'Use this command in a text channel that supports threads.',ephemeral:true});const id=i.id;cfg.skullBattles??={};cfg.skullBattles[id]={id,status:'pending',challengerId:i.user.id,challengedId:target.id,challengerName:i.user.username,challengedName:target.username,createdAt:Date.now(),scores:{}};const msg=await i.channel.send({embeds:[new EmbedBuilder().setColor(UI.panel).setTitle('💀 Skull farming challenge').setDescription('<@'+i.user.id+'> challenged <@'+target.id+'> to a **15-minute farming session**.\n\nAccept to open the farming thread. Earn skull reactions on your own messages; whoever earns the most wins.').setFooter({text:'Challenge expires in 5 minutes.'})],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('skfarm:accept:'+id).setLabel('Accept').setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId('skfarm:decline:'+id).setLabel('Decline').setStyle(ButtonStyle.Secondary))],allowedMentions:{users:[i.user.id,target.id]}});cfg.skullBattles[id].challengeMessageId=msg.id;saveData();return i.reply({content:'Farming challenge sent to '+target+'.',ephemeral:true});}
 if(i.commandName==='skulls'){const target=i.options.getUser('user')||i.user;if(target.bot)return i.reply({content:'Bot accounts do not have skull profiles.',ephemeral:true});const count=getSkulls(i.guild.id,target.id),p=skullProgress(count),rankings=Object.entries(cfg.skulls||{}).map(([uid,total])=>({uid,total:Number(total)||0})).filter(x=>x.total>0).sort((a,b)=>b.total-a.total||a.uid.localeCompare(b.uid)),idx=rankings.findIndex(x=>x.uid===target.id),member=await i.guild.members.fetch(target.id).catch(()=>null),png=await renderSkullCard({user:target,skulls:count,xp:p.xp,level:p.level,rank:p.rank,progress:p.progress,nextLevelXp:p.nextThreshold===null?null:p.nextThreshold-p.xp,bestMessage:Number(cfg.skullBestMessage?.[target.id]||0),serverRank:idx>=0?'#'+(idx+1):'Unranked',booster:!!member?.premiumSinceTimestamp});return i.reply({files:[new AttachmentBuilder(png,{name:'skulls.png'})],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('skulls:page:'+i.user.id+':'+target.id).setLabel('Next page').setStyle(ButtonStyle.Secondary))]});}
