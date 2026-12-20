@@ -5,6 +5,8 @@ import { Client, GatewayIntentBits, Partials, PermissionsBitField, SlashCommandB
 import sharp from 'sharp';
 import { antiNukeCommand, handleAntiNukeCommand, installAntiNuke, setAntiNukeLogChannel } from './anti-nuke.js';
 import opentype from 'opentype.js';
+import { startDashboard } from './dashboard.js';
+import { recordDashboardEvent } from './dashboard-events.js';
 
 const STARTUP_LOG = './startup.log';
 function startupLog(...parts){
@@ -49,7 +51,7 @@ function loadData(){
 const data = globalThis.__juglrdBotSettings ??= loadData();
 function saveData(){ try { fs.writeFileSync(DATA_FILE, JSON.stringify(data,null,2)); } catch(e) { console.error('Could not save settings:', e.message); } }
 function getConfig(guildId){ if(!data[guildId]) data[guildId]=structuredClone(DEFAULTS); data[guildId]={...DEFAULTS,...data[guildId],warns:data[guildId].warns||{},strikes:data[guildId].strikes&&typeof data[guildId].strikes==='object'?data[guildId].strikes:{},commandBlacklist:data[guildId].commandBlacklist&&typeof data[guildId].commandBlacklist==='object'?data[guildId].commandBlacklist:{},skulls:data[guildId].skulls&&typeof data[guildId].skulls==='object'?data[guildId].skulls:{},skullReactionAwards:data[guildId].skullReactionAwards&&typeof data[guildId].skullReactionAwards==='object'?data[guildId].skullReactionAwards:{},skullReactionHistory:data[guildId].skullReactionHistory&&typeof data[guildId].skullReactionHistory==='object'?data[guildId].skullReactionHistory:{},skullBattles:data[guildId].skullBattles&&typeof data[guildId].skullBattles==='object'?data[guildId].skullBattles:{},skullBattleRecords:data[guildId].skullBattleRecords&&typeof data[guildId].skullBattleRecords==='object'?data[guildId].skullBattleRecords:{},history:data[guildId].history&&typeof data[guildId].history==='object'?data[guildId].history:{},modActions:Array.isArray(data[guildId].modActions)?data[guildId].modActions:[],confessionFilteredWords:Array.isArray(data[guildId].confessionFilteredWords)?data[guildId].confessionFilteredWords:[],confessionOwners:data[guildId].confessionOwners&&typeof data[guildId].confessionOwners==='object'?data[guildId].confessionOwners:{},confessionRecords:data[guildId].confessionRecords&&typeof data[guildId].confessionRecords==='object'?data[guildId].confessionRecords:{}}; for(const [messageId,awards] of Object.entries(data[guildId].skullReactionAwards||{})){data[guildId].skullReactionHistory??={};data[guildId].skullReactionHistory[messageId]??={};for(const uid of Object.keys(awards||{}))data[guildId].skullReactionHistory[messageId][uid]=true;} delete data[guildId].prefix; return data[guildId]; }
-function recordModerationCase(guildId,moderatorId,targetId,action,reason,channelId){const c=getConfig(guildId),entry={type:action,action,moderatorId,channelId,details:{reason:String(reason||'No reason provided').slice(0,500)},at:new Date().toISOString()};c.history[targetId]??=[];c.history[targetId].push(entry);c.history[targetId]=c.history[targetId].slice(-100);c.modActions.push({moderatorId,targetId,action,at:entry.at});c.modActions=c.modActions.slice(-500);saveData();}
+function recordModerationCase(guildId,moderatorId,targetId,action,reason,channelId){const c=getConfig(guildId),entry={type:action,action,moderatorId,channelId,details:{reason:String(reason||'No reason provided').slice(0,500)},at:new Date().toISOString()};c.history[targetId]??=[];c.history[targetId].push(entry);c.history[targetId]=c.history[targetId].slice(-100);c.modActions.push({moderatorId,targetId,action,at:entry.at});c.modActions=c.modActions.slice(-500);recordDashboardEvent(guildId,'moderation',action,'warn'.includes(action)?'warning':['ban','kick'].includes(action)?'danger':'info',String(reason||'').slice(0,150));saveData();}
 function isMod(member){ return !!(member?.permissions.has(PermissionsBitField.Flags.ManageGuild)||member?.permissions.has(PermissionsBitField.Flags.ManageMessages)||member?.permissions.has(PermissionsBitField.Flags.Administrator)); }
 function canBan(member){ return !!member?.permissions.has(PermissionsBitField.Flags.BanMembers); }
 function canManageServer(member){ return !!member?.permissions.has(PermissionsBitField.Flags.ManageGuild); }
@@ -631,6 +633,7 @@ client.on('messageDelete',async message=>{
 client.on('interactionCreate',async i=>{
   console.log('[interaction] received:',i.id,i.type,i.isChatInputCommand()?i.commandName:'non-command');
   if(!i.inGuild())return;
+  if(i.isChatInputCommand())recordDashboardEvent(i.guild.id,'command','/'+i.commandName,'info','Command used');
   if(i.isChatInputCommand()&&i.commandName==='ping'){
     try{
       await i.reply({content:'🏓 Pong!'});
@@ -1248,6 +1251,7 @@ client.on('messageCreate', async message => {
 });
 
 startupLog('[startup] attempting Discord login');
+startDashboard(client,()=>data);
 await client.login(process.env.DISCORD_TOKEN);
 startupLog('[startup] Discord login successful');
 process.on('exit',code=>console.error('[startup] Process exiting with code:',code));
