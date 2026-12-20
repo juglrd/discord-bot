@@ -281,7 +281,7 @@ export async function handleAntiNukeCommand(i) {
       '**Status:** ' + (c.enabled ? 'Enabled' : 'Disabled') +
       '\n**Audit channel:** ' + (c.logChannelId ? '<#' + c.logChannelId + '>' : 'Not set') +
       '\n\n**Configured thresholds**\n' + thresholdLines +
-      '\n\nRole deletion/update events are detected and attributed, but deleted roles and previous permission states cannot currently be fully restored.'
+      '\n\nRecovery: channels and role settings use persistent snapshots. Deleted role member assignments and channel message history cannot be restored. Join bursts and webhook changes generate alerts; they do not trigger automatic kicks/deletions.'
     )],
     ephemeral: true
   });
