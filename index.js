@@ -157,14 +157,14 @@ const BITMAP_GLYPHS = {
   ":":["00000","00110","00110","00000","00110","00110","00000"],"?":["01110","10001","00001","00010","00100","00000","00100"]
 };
 function bitmapText(value,x,y,fontSize,fill,anchor='start',letterSpacing=0){
-  const text=String(value??'').normalize('NFKD').replace(/[^\\x20-\\x7E]/g,'?').toUpperCase();
+  const text=String(value??'').normalize('NFKD').replace(/[^\x20-\x7E]/g,'?').toUpperCase();
   const scale=Math.max(1,fontSize/7),advance=6*scale+letterSpacing,totalWidth=Math.max(0,text.length*advance-letterSpacing);
   let start=x;if(anchor==='middle')start-=totalWidth/2;else if(anchor==='end')start-=totalWidth;
   let shapes='';
   for(let i=0;i<text.length;i++){
     const glyph=BITMAP_GLYPHS[text[i]]||BITMAP_GLYPHS['?'];
     for(let row=0;row<7;row++)for(let col=0;col<5;col++)if(glyph[row][col]==='1')
-      shapes+='<rect x="'+(start+i*advance+col*scale).toFixed(2)+'" y="'+(y-7*scale+row*scale).toFixed(2)+'" width="'+(scale*0.94).toFixed(2)+'" height="'+(scale*0.94).toFixed(2)+'"/>';
+      shapes+='<rect x="'+(start+i*advance+col*scale).toFixed(2)+'" y="'+(y-7*scale+row*scale).toFixed(2)+'" width="'+(scale*0.94).toFixed(2)+'" height="'+(scale*0.94).toFixed(2)+'" rx="'+(scale*0.16).toFixed(2)+'"/>';
   }
   return '<g fill="'+fill+'">'+shapes+'</g>';
 }
