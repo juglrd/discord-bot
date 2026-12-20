@@ -146,7 +146,7 @@ function loadSkullCardFont(weight='regular'){
 }
 function vectorText(value,x,y,fontSize,fill,anchor='start',letterSpacing=0,weight='regular',maxWidth=Infinity){
   const font=loadSkullCardFont(weight);
-  const raw=String(value??'').normalize('NFC').replace(/[\\r\\n\\t]+/g,' ').replace(/\\s+/g,' ').trim();
+  const raw=String(value??'').normalize('NFC').replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').trim();
   const glyphs=Array.from(raw).map(char=>font.charToGlyph(char)).filter(glyph=>glyph&&glyph.index!==0);
   if(!glyphs.length)return '';
   let size=fontSize;
