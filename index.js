@@ -322,37 +322,44 @@ client.on('interactionCreate',async i=>{
     }
 
     if(i.commandName==='config'){
-      const status=value=>value?'✅':'❌';
+      const status=value=>value?'Enabled':'Disabled';
       const iconURL=i.guild.iconURL({size:256});
-      let accentColor=0xCEB287;
+      let accentColor=0x747f8d;
       if(iconURL){
         try{
           const response=await fetch(iconURL);
           if(response.ok){
             const sharp=(await import('sharp')).default;
             const pixel=await sharp(Buffer.from(await response.arrayBuffer()))
-              .resize(1,1).flatten({background:'#CEB287'}).removeAlpha().raw().toBuffer();
+              .resize(1,1).flatten({background:'#747f8d'}).removeAlpha().raw().toBuffer();
             accentColor=(pixel[0]<<16)|(pixel[1]<<8)|pixel[2];
           }
         }catch(e){console.warn('[config] Could not sample server icon colour:',e?.message||e);}
       }
-      const section=new SectionBuilder()
-        .addTextDisplayComponents(
-          new TextDisplayBuilder().setContent(
-            '### Configuration\\n\\n'+
-            '**CONTENT FILTERS**\\n'+
-            status(cfg.nsfwFilter)+'  NSFW     '+status(cfg.goreFilter)+'  Gore\\n\\n'+
-            '**SERVER PROTECTION**\\n'+
-            status(cfg.antiSpam)+'  Anti-spam     '+status(cfg.antiInvite)+'  Anti-invite\\n\\n'+
-            '**AUDIT LOGS**\\n'+
-            (cfg.auditChannelId?'<#'+cfg.auditChannelId+'>':'⚫ Not configured')
-          )
-        );
-      if(iconURL)section.setThumbnailAccessory(new ThumbnailBuilder().setURL(iconURL));
-      const panel=new ContainerBuilder()
-        .setAccentColor(accentColor)
-        .addSectionComponents(section);
-      return i.reply({components:[panel],flags:MessageFlags.IsComponentsV2});
+      const embed=new EmbedBuilder()
+        .setColor(accentColor)
+        .setTitle('Configuration')
+        .setDescription('Current protection settings for **'+i.guild.name+'**.')
+        .addFields(
+          {
+            name:'CONTENT FILTERS',
+            value:'**NSFW**  '+status(cfg.nsfwFilter)+'\\n**Gore**  '+status(cfg.goreFilter),
+            inline:true
+          },
+          {
+            name:'SERVER PROTECTION',
+            value:'**Anti-spam**  '+status(cfg.antiSpam)+'\\n**Anti-invite**  '+status(cfg.antiInvite),
+            inline:true
+          },
+          {
+            name:'AUDIT LOGS',
+            value:cfg.auditChannelId?'<#'+cfg.auditChannelId+'>':'Not configured',
+            inline:false
+          }
+        )
+        .setFooter({text:'SUM • Server configuration'});
+      if(iconURL)embed.setThumbnail(iconURL);
+      return i.reply({embeds:[embed]});
     }
     const user=i.options.getUser('user');
     const target=user?await i.guild.members.fetch(user.id).catch(()=>null):null;
