@@ -101,13 +101,13 @@ async function containExecutor(guild, executor, reason) {
 }
 async function track(guild, action, executor, details, affected = []) {
   if (!executor) {
-    await log(guild, 'Anti-nuke detection', details + '\\nExecutor could not be verified from audit logs.', 0xe0a33a);
+    if (action !== 'kick') await log(guild, 'Anti-nuke detection', details + '\nExecutor could not be verified from audit logs.', 0xe0a33a);
     return;
   }
   const c = cfg(guild.id);
   if (!c.enabled) return;
   if (executor.id === guild.ownerId || executor.id === guild.client.user.id || c.trustedUserIds.includes(executor.id)) {
-    await log(guild, 'Protected activity logged', details + '\\nActor: <@' + executor.id + '> (trusted/owner)', 0x92979f);
+    await log(guild, 'Protected activity logged', details + '\nActor: <@' + executor.id + '> (trusted/owner)', 0x92979f);
     return;
   }
   const key = guild.id + ':' + executor.id + ':' + action;
@@ -116,11 +116,11 @@ async function track(guild, action, executor, details, affected = []) {
   recent.push({ at: now, item: affected.at(-1) || null });
   buckets.set(key, recent);
   const threshold = c.thresholds[action];
-  await log(guild, 'Anti-nuke activity detected', details + '\\nActor: <@' + executor.id + '>\\nCount: **' + recent.length + '** / ' + (threshold || 'log only'), 0xe0a33a);
+  await log(guild, 'Anti-nuke activity detected', details + '\nActor: <@' + executor.id + '>\nCount: **' + recent.length + '** / ' + (threshold || 'log only'), 0xe0a33a);
   if (!threshold || recent.length < threshold) return;
   buckets.delete(key);
   const outcome = await containExecutor(guild, executor, 'Chug anti-nuke: ' + action + ' threshold exceeded');
-  await log(guild, '🚨 Anti-nuke response triggered', '**Action:** ' + action + '\\n**Actor:** <@' + executor.id + '>\\n**Threshold:** ' + threshold + ' actions in 10 seconds\\n**Response:** ' + outcome, 0xed4245);
+  await log(guild, '🚨 Anti-nuke response triggered', '**Action:** ' + action + '\n**Actor:** <@' + executor.id + '>\n**Threshold:** ' + threshold + ' actions in 10 seconds\n**Response:** ' + outcome, 0xed4245);
   if (action === 'channelDelete') {
     const ids = recent.map(x => x.item).filter(Boolean);
     for (const id of [...new Set(ids)]) {
@@ -160,6 +160,7 @@ export async function handleAntiNukeCommand(i) {
   if (!i.memberPermissions?.has(PermissionsBitField.Flags.ManageGuild)) return i.reply({ content: 'You need Manage Server to configure anti-nuke.', ephemeral: true });
   const action = i.options.getSubcommand();
   if (action === 'on') {
+    if (c.enabled) return i.reply({ content: '🛡️ Chug anti-nuke is already enabled.', ephemeral: true });
     if (!c.logChannelId) return i.reply({ content: 'Set the audit log channel with /setlogs before enabling anti-nuke.', ephemeral: true });
     c.enabled = true; save();
     const channel = await i.guild.channels.fetch(c.logChannelId).catch(() => null);
@@ -172,7 +173,7 @@ export async function handleAntiNukeCommand(i) {
     await log(i.guild, 'Anti-nuke disabled', 'Protection has been turned off.', 0xe0a33a);
     return i.reply({ content: 'Anti-nuke protection disabled.', ephemeral: true });
   }
-  return i.reply({ embeds: [logEmbed('Anti-nuke status', '**Status:** ' + (c.enabled ? 'Enabled' : 'Disabled') + '\\n**Audit channel:** ' + (c.logChannelId ? '<#' + c.logChannelId + '>' : 'Not set') + '\\n**Ban/kick:** 5 / 10s\\n**Channel delete:** 3 / 10s\\n**Channel create:** 5 / 10s\\n**Role create/delete/update:** 4 / 10s')], ephemeral: true });
+  return i.reply({ embeds: [logEmbed('Anti-nuke status', '**Status:** ' + (c.enabled ? 'Enabled' : 'Disabled') + '\n**Audit channel:** ' + (c.logChannelId ? '<#' + c.logChannelId + '>' : 'Not set') + '\n**Ban/kick:** 5 / 10s\n**Channel delete:** 3 / 10s\n**Channel create:** 5 / 10s\n**Role create/delete/update:** 4 / 10s')], ephemeral: true });
 }
 export function installAntiNuke(client) {
   for (const guild of client.guilds.cache.values()) for (const channel of guild.channels.cache.values()) rememberChannel(channel);
