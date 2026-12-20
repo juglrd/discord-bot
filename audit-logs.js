@@ -80,7 +80,7 @@ function eventEmbed(title, description, color=0x747f8d) {
   return new EmbedBuilder().setTitle(title).setDescription(description.slice(0, 3900)).setColor(color).setTimestamp();
 }
 
-export function installAdvancedAuditLogs(client) {
+export async function installAdvancedAuditLogs(client) {
   if (client.__advancedAuditLogsInstalled) return;
   client.__advancedAuditLogsInstalled = true;
 
