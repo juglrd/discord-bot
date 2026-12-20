@@ -95,7 +95,7 @@ export function queryDashboardEvents(guildId, { page = 1, limit = 50, category =
   const pages = Math.max(1, Math.ceil(total / safeLimit));
   const currentPage = Math.min(safePage, pages);
   const startIndex = (currentPage - 1) * safeLimit;
-  return { events: filtered.slice().reverse().slice(startIndex, startIndex + safeLimit), page: currentPage, limit: safeLimit, total, pages };
+  return { events: filtered.slice().reverse().slice(startIndex, startIndex + safeLimit), page: currentPage, limit: safeLimit, total, archiveTotal: events.filter(event => !guildId || event.guildId === String(guildId)).length, pages };
 }
 
 export function exportDashboardEvents(guildId) {
