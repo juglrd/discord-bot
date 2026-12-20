@@ -155,7 +155,7 @@ async function renderSkullCard({user,skulls,xp,level,rank,progress,nextLevelXp,b
   <rect x="2" y="2" width="1196" height="516" rx="32" fill="none" stroke="#ffffff" stroke-opacity=".09" stroke-width="3"/>
   <circle cx="170" cy="225" r="111" fill="none" stroke="#ceb287" stroke-opacity=".35" stroke-width="3"/>
   <image href="data:image/png;base64,${avatarData}" x="76" y="131" width="188" height="188" clip-path="url(#avatarClip)" preserveAspectRatio="xMidYMid slice"/>
-  <text x="170" y="365" fill="#ffffff" font-family="Arial,sans-serif" font-size="34" font-weight="700" text-anchor="middle">${safeName}</text>
+  <text x="170" y="365" fill="#ffffff" font-family="DejaVu Sans,Arial,sans-serif" font-size="34" font-weight="700" text-anchor="middle">${safeName}</text>
   <text x="170" y="402" fill="#ceb287" font-family="Arial,sans-serif" font-size="17" letter-spacing="4" text-anchor="middle">CHUG PROFILE</text>
   <path d="M350 66V454" stroke="#ffffff" stroke-opacity=".12" stroke-width="2"/>
   <text x="410" y="105" fill="#a9a6a3" font-family="Arial,sans-serif" font-size="19" letter-spacing="4">CURRENT RANK</text>
@@ -302,7 +302,7 @@ client.on('interactionCreate',async i=>{
       const card=await renderSkullCard({user:targetUser,skulls:count,xp:stats.xp,level:stats.level,rank:stats.rank,progress:stats.progress,nextLevelXp:stats.nextThreshold===null?null:stats.nextThreshold-stats.xp,bestMessage:Number(cfg.skullBestMessage?.[targetUser.id]||0),serverRank:rankIndex>=0?'#'+(rankIndex+1):'—',booster:Boolean(member?.premiumSinceTimestamp)});
       const attachment=new AttachmentBuilder(card,{name:'skull-profile.png'});
       const embed=new EmbedBuilder().setColor(UI.panel).setImage('attachment://skull-profile.png');
-      await i.reply({embeds:[embed],files:[attachment],allowedMentions:{parse:[]}});
+      await i.reply({files:[attachment],allowedMentions:{parse:[]}});
     }catch(e){
       console.error('Skulls command failed:',e?.stack||e?.message||e);
       if(!i.replied&&!i.deferred)await i.reply({content:'❌ Something went wrong while checking skulls.',ephemeral:true}).catch(()=>{});
