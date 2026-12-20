@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { configureAuditWebhook, sendAuditLog, installAdvancedAuditLogs } from './audit-logs.js';
 import fs from 'node:fs';
 import { Client, GatewayIntentBits, Partials, PermissionsBitField, SlashCommandBuilder, EmbedBuilder, AttachmentBuilder, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, userMention, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ThumbnailBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags } from 'discord.js';
-import sharp from 'sharp';\nimport { antiNukeCommand, handleAntiNukeCommand, installAntiNuke } from './anti-nuke.js';
+import sharp from 'sharp';\nimport { antiNukeCommand, handleAntiNukeCommand, installAntiNuke, setAntiNukeLogChannel } from './anti-nuke.js';
 import opentype from 'opentype.js';
 
 const STARTUP_LOG = './startup.log';
@@ -457,7 +457,7 @@ client.on('interactionCreate',async i=>{
         if(!channel?.isTextBased())return i.reply({content:'Choose a valid text channel.',ephemeral:true});
         try{
           const result=await configureAuditWebhook(i.guild,channel);
-          cfg.auditChannelId=channel.id;saveData();
+          cfg.auditChannelId=channel.id;saveData();setAntiNukeLogChannel(i.guild.id,channel.id);
           await i.update(configurePanel(i.guild,cfg,'logs'));
           return i.followUp({content:'Audit logs are now set to '+channel+'.'+(result.reused?' Existing webhook reused.':' Webhook created.'),ephemeral:true});
         }catch(error){
@@ -559,7 +559,7 @@ client.on('interactionCreate',async i=>{
       if(!ch?.isTextBased())return i.reply({embeds:[serverEmbed(i.guild,'📋 Audit logs','Choose a text channel.',0xed4245)],ephemeral:true});
       try{
         const result=await configureAuditWebhook(i.guild,ch);
-        cfg.auditChannelId=ch.id;saveData();
+        cfg.auditChannelId=ch.id;saveData();setAntiNukeLogChannel(i.guild.id,ch.id);
         return i.reply({embeds:[serverEmbed(i.guild,'📋 Webhook audit logs enabled','SUM has '+(result.reused?'reconnected to the existing':'created a new')+' audit webhook in '+ch+'.\\n\\nMessage edits/deletions, member joins/leaves, bans, role changes, channel changes, moderation detections and command activity will be sent here.',0x57f287)]});
       }catch(e){
         console.error('[audit] webhook setup failed:',e?.stack||e);
