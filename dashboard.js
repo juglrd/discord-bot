@@ -114,7 +114,7 @@ function pageHtml(client) { const avatar=client.user?.displayAvatarURL({extensio
 
 function send(res, status, body, type = 'application/json; charset=utf-8', headers = {}) {
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', ...headers });
-  res.end(type.startsWith('application/json') ? JSON.stringify(body) : body);
+  res.end(type.startsWith('application/json') && typeof body !== 'string' ? JSON.stringify(body) : body);
 }
 function redirect(res, url, headers = {}) { res.writeHead(302, { Location: url, 'Cache-Control': 'no-store', ...headers }); res.end(); }
 function readAntiNuke(guildId) {
