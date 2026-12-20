@@ -107,23 +107,20 @@ function skullsPageEmbed(guild,targetUser,page,booster){
   if(page==='rank'){
     const remaining=progress.nextThreshold===null?0:Math.max(0,progress.nextThreshold-progress.xp);
     const filled=Math.round(progress.progress/10),bar='▰'.repeat(filled)+'▱'.repeat(10-filled);
-    embed.setTitle('Skull rank').setDescription('**'+progress.rank+'**  •  Level **'+progress.level+'**\n\n'+bar+' **'+Math.round(progress.progress)+'%**')
+    embed.setTitle('Skull rank')
+      .setDescription('**'+progress.rank+'**  ·  Level **'+progress.level+'/90**\\n'+bar+'  **'+Math.round(progress.progress)+'%**')
       .addFields(
-        {name:'TOTAL XP',value:'✨ **'+fmt(progress.xp)+' XP**',inline:true},
-        {name:'LEVEL',value:'**'+progress.level+' / 90**',inline:true},
-        {name:'NEXT LEVEL',value:progress.nextThreshold===null?'🏆 **Maximum level reached**':'**'+fmt(remaining)+' XP** remaining',inline:true},
-        {name:'NEXT THRESHOLD',value:progress.nextThreshold===null?'MAX LEVEL':'**'+fmt(progress.nextThreshold)+' XP**',inline:true},
-        {name:'SKULLS EARNED',value:'💀 **'+fmt(count)+'**  •  10 XP each',inline:true},
-        {name:'RANK PATH',value:'Bronze → Silver → Gold → Diamond → Ruby → Emerald',inline:false}
+        {name:'XP',value:'✨ **'+fmt(progress.xp)+'**',inline:true},
+        {name:'NEXT LEVEL',value:progress.nextThreshold===null?'🏆 **MAX LEVEL**':'**'+fmt(remaining)+' XP** left',inline:true}
       );
   }else{
     const best=Number(cfg.skullBestMessage?.[targetUser.id]||0);
-    embed.setTitle('Skull statistics').setDescription('Statistics for **'+targetUser.username+'**.')
+    embed.setTitle('Skull stats').setDescription('**'+targetUser.username+'**')
       .addFields(
-        {name:'TOTAL SKULLS',value:'💀 **'+fmt(count)+'**',inline:true},
+        {name:'SKULLS',value:'💀 **'+fmt(count)+'**',inline:true},
         {name:'BEST MESSAGE',value:'💀 **'+fmt(best)+'**',inline:true},
         {name:'SERVER RANK',value:serverRank,inline:true},
-        {name:'BOOSTER PERK',value:booster?'✅ **Enabled — 2× skulls**':'❌ **Not active**',inline:false}
+        {name:'BOOSTER',value:booster?'✅ **2× active**':'— **Inactive**',inline:true}
       );
   }
   return embed;
