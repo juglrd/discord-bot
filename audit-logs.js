@@ -128,6 +128,32 @@ export function installAdvancedAuditLogs(client) {
     '\n**Joined:** ' + (member.joinedTimestamp ? '<t:' + Math.floor(member.joinedTimestamp / 1000) + ':R>' : 'Unknown'),
     0xe5b85c)).catch(() => {}));
 
+  client.on('guildMemberUpdate', (oldMember, newMember) => {
+    const changes = [];
+    if (oldMember.nickname !== newMember.nickname) changes.push('**Nickname:** ' + clip(oldMember.nickname || oldMember.user.username, 100) + ' → ' + clip(newMember.nickname || newMember.user.username, 100));
+    const added = newMember.roles.cache.filter(role => !oldMember.roles.cache.has(role.id)).map(role => role.name);
+    const removed = oldMember.roles.cache.filter(role => !newMember.roles.cache.has(role.id)).map(role => role.name);
+    if (added.length) changes.push('**Roles added:** ' + added.slice(0, 15).join(', '));
+    if (removed.length) changes.push('**Roles removed:** ' + removed.slice(0, 15).join(', '));
+    if (oldMember.communicationDisabledUntilTimestamp !== newMember.communicationDisabledUntilTimestamp) {
+      const until = newMember.communicationDisabledUntilTimestamp;
+      changes.push('**Timeout:** ' + (until ? 'active until <t:' + Math.floor(until / 1000) + ':F>' : 'removed / expired'));
+    }
+    if (changes.length) sendAuditLog(newMember.guild, eventEmbed('Member updated',
+      '**Member:** ' + newMember.user.tag + ' (' + newMember.id + ')\\n' + changes.join('\\n'),
+      0xe5b85c)).catch(() => {});
+  });
+
+  client.on('messageDeleteBulk', messages => {
+    const first = messages.first();
+    const guild = first?.guild;
+    if (!guild) return;
+    sendAuditLog(guild, eventEmbed('Messages bulk deleted',
+      '**Channel:** <#' + first.channelId + '>\\n**Messages:** ' + messages.size +
+      '\\n**Note:** Discord does not provide message content for bulk-delete events.',
+      0xed6a6a)).catch(() => {});
+  });
+
   client.on('guildBanAdd', ban => sendAuditLog(ban.guild, eventEmbed('Member banned',
     '**Member:** ' + (ban.user?.tag || 'Unknown') + ' (' + ban.user.id + ')' +
     '\n**Reason:** ' + clip(ban.reason || 'No reason supplied'),
