@@ -234,6 +234,15 @@ async function renderSkullCard({user,skulls,xp,level,rank,progress,nextLevelXp,b
   </svg>`;
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
+
+const SKULL_BATTLE_DURATION_MS=15*60*1000;
+function skullBattleRecord(cfg,uid){cfg.skullBattleRecords??={};cfg.skullBattleRecords[uid]??={wins:0,losses:0,draws:0};return cfg.skullBattleRecords[uid];}
+function skullBattleStats(cfg,uid){const r=skullBattleRecord(cfg,uid),total=r.wins+r.losses+r.draws;return {...r,total,winRate:total?Math.round(r.wins/total*1000)/10:0};}
+function skullBattleScoreEmbed(b){return new EmbedBuilder().setColor(UI.panel).setTitle('💀 Skull battle · LIVE').setDescription('<@'+b.challengerId+'> **'+(b.scores[b.challengerId]||0)+'** — **'+(b.scores[b.challengedId]||0)+'** <@'+b.challengedId+'>\n\nEnds <t:'+Math.floor(b.endsAt/1000)+':R>');}
+async function finishSkullBattle(g,id,forfeiter=null){const c=getConfig(g.id),b=c.skullBattles?.[id];if(!b||b.status!=='active')return;const a=b.scores[b.challengerId]||0,z=b.scores[b.challengedId]||0;let winner=null,loser=null,draw=false;if(forfeiter){loser=forfeiter;winner=forfeiter===b.challengerId?b.challengedId:b.challengerId;}else if(a===z)draw=true;else{winner=a>z?b.challengerId:b.challengedId;loser=winner===b.challengerId?b.challengedId:b.challengerId;}b.status=draw?'draw':'finished';b.winnerId=winner;b.loserId=loser;for(const uid of [b.challengerId,b.challengedId]){const r=skullBattleRecord(c,uid);if(draw)r.draws++;else if(uid===winner)r.wins++;else r.losses++;}saveData();const t=await g.channels.fetch(b.threadId).catch(()=>null);if(t?.isTextBased()){const embed=new EmbedBuilder().setColor(UI.panel).setTitle(draw?'Skull battle draw':'Skull battle complete').setDescription(draw?'Both players tied at **'+a+'**.':'<@'+winner+'> wins **'+(winner===b.challengerId?a:z)+'–'+(winner===b.challengerId?z:a)+'** against <@'+loser+'>.'+(forfeiter?'\n\nBattle forfeited.':'')).setTimestamp();await t.send({embeds:[embed],allowedMentions:{users:[b.challengerId,b.challengedId]}});}}
+function scheduleSkullBattle(g,id){const b=getConfig(g.id).skullBattles?.[id];if(b?.status==='active')setTimeout(()=>finishSkullBattle(g,id).catch(console.error),Math.max(0,b.endsAt-Date.now()));}
+function addBattleScore(gid,threadId,authorId){const c=getConfig(gid),b=Object.values(c.skullBattles||{}).find(x=>x.status==='active'&&x.threadId===threadId);if(!b||![b.challengerId,b.challengedId].includes(authorId))return;b.scores[authorId]=(b.scores[authorId]||0)+1;saveData();const t=client.guilds.cache.get(gid)?.channels.cache.get(threadId);if(t?.isTextBased()&&b.scoreMessageId)t.messages.fetch(b.scoreMessageId).then(m=>m.edit({embeds:[skullBattleScoreEmbed(b)]})).catch(()=>{});}
+
 function changeSkulls(gid,uid,amount){
   const c=getConfig(gid),next=Math.max(0,getSkulls(gid,uid)+amount);
   if(next===0)delete c.skulls[uid];else c.skulls[uid]=next;
