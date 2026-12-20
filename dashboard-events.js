@@ -11,7 +11,7 @@ try {
 } catch {}
 globalThis.__chugDashboardEvents = events;
 
-export function recordDashboardEvent(guildId, category, title, severity = 'info', description = '') {
+export function recordDashboardEvent(guildId, category, title, severity = 'info', description = '', details = null) {
   const event = {
     id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
     guildId: String(guildId || ''),
