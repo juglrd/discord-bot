@@ -85,8 +85,12 @@ async function stripActor(guild, executor, reason) {
   if (member.id === guild.ownerId || !member.manageable) return 'Member is above Chug or is the server owner';
   const roles = member.roles.cache.filter(role => role.id !== guild.id && !role.managed && role.editable);
   if (!roles.size) return 'No removable roles were found';
-  await member.roles.remove([...roles.keys()], reason).catch(() => {});
-  return 'Removed ' + roles.size + ' role(s) from ' + member.user.tag;
+  try {
+    await member.roles.remove([...roles.keys()], reason);
+    return 'Removed ' + roles.size + ' role(s) from ' + member.user.tag;
+  } catch (error) {
+    return 'Role removal failed for ' + member.user.tag + ': ' + (error?.message || 'permission/API error');
+  }
 }
 async function containExecutor(guild, executor, reason) {
   if (!executor || executor.id === guild.ownerId || executor.id === guild.client.user.id) return 'No punishable executor identified';
@@ -94,8 +98,8 @@ async function containExecutor(guild, executor, reason) {
   if (executor.bot) {
     const member = await guild.members.fetch(executor.id).catch(() => null);
     if (member?.kickable) {
-      await member.kick(reason).catch(() => {});
-      return 'Kicked suspected bot ' + executor.tag;
+      try { await member.kick(reason); return 'Kicked suspected bot ' + executor.tag; }
+      catch (error) { return 'Could not kick suspected bot ' + executor.tag + ': ' + (error?.message || 'permission/API error'); }
     }
     return 'Suspected bot could not be kicked (check Chug permissions and role position)';
   }
@@ -180,13 +184,13 @@ export async function handleAntiNukeCommand(i) {
   }
   const thresholdLines = Object.entries(c.thresholds || DEFAULT_THRESHOLDS)
     .map(([name, value]) => '**' + name + ':** ' + value + ' actions / 10s')
-    .join('\\n');
+    .join('\n');
   return i.reply({
     embeds: [logEmbed('Anti-nuke status',
       '**Status:** ' + (c.enabled ? 'Enabled' : 'Disabled') +
-      '\\n**Audit channel:** ' + (c.logChannelId ? '<#' + c.logChannelId + '>' : 'Not set') +
-      '\\n\\n**Configured thresholds**\\n' + thresholdLines +
-      '\\n\\nRole deletion/update events are detected and attributed, but deleted roles and previous permission states cannot currently be fully restored.'
+      '\n**Audit channel:** ' + (c.logChannelId ? '<#' + c.logChannelId + '>' : 'Not set') +
+      '\n\n**Configured thresholds**\n' + thresholdLines +
+      '\n\nRole deletion/update events are detected and attributed, but deleted roles and previous permission states cannot currently be fully restored.'
     )],
     ephemeral: true
   });
