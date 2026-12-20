@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { configureAuditWebhook, sendAuditLog, installAdvancedAuditLogs } from './audit-logs.js';
 import fs from 'node:fs';
-import { Client, GatewayIntentBits, Partials, PermissionsBitField, SlashCommandBuilder, EmbedBuilder, AttachmentBuilder, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, userMention, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ThumbnailBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags } from 'discord.js';
+import { Client, GatewayIntentBits, Partials, PermissionsBitField, SlashCommandBuilder, EmbedBuilder, AttachmentBuilder, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, ModalBuilder, LabelBuilder, TextInputBuilder, TextInputStyle, FileUploadBuilder, userMention, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ThumbnailBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags } from 'discord.js';
 import sharp from 'sharp';
 import { antiNukeCommand, handleAntiNukeCommand, installAntiNuke, setAntiNukeLogChannel } from './anti-nuke.js';
 import opentype from 'opentype.js';
@@ -339,7 +339,7 @@ const slashCommands=[
  new SlashCommandBuilder().setName('banner').setDescription('View a user banner').addUserOption(o=>o.setName('user').setDescription('User').setRequired(false)),
  new SlashCommandBuilder().setName('role').setDescription('View detailed role information').addRoleOption(o=>o.setName('role').setDescription('Role to inspect').setRequired(true)),
  new SlashCommandBuilder().setName('poll').setDescription('Create an interactive poll').addStringOption(o=>o.setName('question').setDescription('Poll question').setMaxLength(180).setRequired(true)).addStringOption(o=>o.setName('option1').setDescription('First option').setMaxLength(80).setRequired(true)).addStringOption(o=>o.setName('option2').setDescription('Second option').setMaxLength(80).setRequired(true)).addStringOption(o=>o.setName('option3').setDescription('Third option').setMaxLength(80)).addStringOption(o=>o.setName('option4').setDescription('Fourth option').setMaxLength(80)).addStringOption(o=>o.setName('option5').setDescription('Fifth option').setMaxLength(80)),
- new SlashCommandBuilder().setName('confess').setDescription('Submit and moderate server confessions').addSubcommand(s=>s.setName('post').setDescription('Submit a confession').addStringOption(o=>o.setName('message').setDescription('Your confession').setMaxLength(1800).setRequired(false)).addBooleanOption(o=>o.setName('reveal').setDescription('Show that you sent this confession')).addAttachmentOption(o=>o.setName('image').setDescription('Optional image attachment'))).addSubcommand(s=>s.setName('set').setDescription('Set confession channel').addChannelOption(o=>o.setName('channel').setDescription('Confession channel').addChannelTypes(ChannelType.GuildText).setRequired(true))).addSubcommand(s=>s.setName('block').setDescription('Block a word or phrase').addStringOption(o=>o.setName('word').setDescription('Word or phrase').setMaxLength(80).setRequired(true))).addSubcommand(s=>s.setName('unblock').setDescription('Unblock a word or phrase').addStringOption(o=>o.setName('word').setDescription('Word or phrase').setMaxLength(80).setRequired(true))).addSubcommand(s=>s.setName('remove').setDescription('Remove a confession by message ID').addStringOption(o=>o.setName('message_id').setDescription('Confession message ID').setRequired(true))).addSubcommand(s=>s.setName('blacklist').setDescription('Block a member from confessing').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true))).addSubcommand(s=>s.setName('unblacklist').setDescription('Unblock a member from confessing').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true))),
+ new SlashCommandBuilder().setName('confess').setDescription('Submit and moderate server confessions').addSubcommand(s=>s.setName('post').setDescription('Open the confession form')).addSubcommand(s=>s.setName('set').setDescription('Set confession channel').addChannelOption(o=>o.setName('channel').setDescription('Confession channel').addChannelTypes(ChannelType.GuildText).setRequired(true))).addSubcommand(s=>s.setName('block').setDescription('Block a word or phrase').addStringOption(o=>o.setName('word').setDescription('Word or phrase').setMaxLength(80).setRequired(true))).addSubcommand(s=>s.setName('unblock').setDescription('Unblock a word or phrase').addStringOption(o=>o.setName('word').setDescription('Word or phrase').setMaxLength(80).setRequired(true))).addSubcommand(s=>s.setName('remove').setDescription('Remove a confession by message ID').addStringOption(o=>o.setName('message_id').setDescription('Confession message ID').setRequired(true))).addSubcommand(s=>s.setName('blacklist').setDescription('Block a member from confessing').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true))).addSubcommand(s=>s.setName('unblacklist').setDescription('Unblock a member from confessing').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true))),
  new SlashCommandBuilder().setName('clear').setDescription('Bulk-delete messages with optional filters').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageMessages).addIntegerOption(o=>o.setName('amount').setDescription('Maximum messages to scan (1-100)').setMinValue(1).setMaxValue(100).setRequired(true)).addUserOption(o=>o.setName('user').setDescription('Only messages from this user')).addStringOption(o=>o.setName('contains').setDescription('Only messages containing this text').setMaxLength(100)).addBooleanOption(o=>o.setName('bots_only').setDescription('Only delete bot messages')),
  new SlashCommandBuilder().setName('cases').setDescription('View a member moderation case history').addUserOption(o=>o.setName('user').setDescription('Member to inspect').setRequired(true)),
  new SlashCommandBuilder().setName('history').setDescription('Show a member moderation history').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
@@ -441,65 +441,91 @@ client.on('messageReactionRemove',async(reaction,user)=>{
   }catch(e){console.error('Skull reaction remove failed:',e?.message||e);}
 });
 
+function confessionChoiceRow(){
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('confess:choose:anonymous').setLabel('Anonymous').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('confess:choose:reveal').setLabel('Reveal identity').setStyle(ButtonStyle.Secondary)
+  );
+}
+function confessionModal(reveal){
+  const modal=new ModalBuilder().setCustomId('confess:submit:'+(reveal?'reveal':'anonymous')).setTitle(reveal?'Post confession · Revealed':'Post confession · Anonymous');
+  const messageLabel=new LabelBuilder().setLabel('Your confession').setDescription('Write what you want to share.').setTextInputComponent(
+    new TextInputBuilder().setCustomId('message').setStyle(TextInputStyle.Paragraph).setMaxLength(1800).setRequired(false).setPlaceholder('Write your confession...')
+  );
+  const imageLabel=new LabelBuilder().setLabel('Image (optional)').setDescription('Attach one image, up to 8 MB.').setFileUploadComponent(
+    new FileUploadBuilder().setCustomId('image').setMinValues(0).setMaxValues(1).setRequired(false)
+  );
+  return modal.addLabelComponents(messageLabel,imageLabel);
+}
+async function confessionEntryError(guild,user){
+  const cfg=getConfig(guild.id);
+  const channel=cfg.confessionChannelId?await guild.channels.fetch(cfg.confessionChannelId).catch(()=>null):null;
+  if(!channel?.isTextBased())return 'Confessions are not configured yet. Ask a server manager to run /confess set first.';
+  if(cfg.confessionBlacklist?.[user.id])return 'You are not allowed to submit confessions in this server.';
+  const remaining=60000-(Date.now()-Number(cfg.confessionCooldowns?.[user.id]||0));
+  if(remaining>0)return 'You can submit another confession in '+Math.ceil(remaining/1000)+' seconds.';
+  return null;
+}
+async function handleConfessionSubmission(i,reveal,raw,image){
+  const cfg=getConfig(i.guild.id);
+  const channel=cfg.confessionChannelId?await i.guild.channels.fetch(cfg.confessionChannelId).catch(()=>null):null;
+  if(!channel?.isTextBased())return i.reply({content:'Confessions are not configured yet. Ask a server manager to run /confess set first.',ephemeral:true});
+  if(cfg.confessionBlacklist?.[i.user.id])return i.reply({content:'You are not allowed to submit confessions in this server.',ephemeral:true});
+  cfg.confessionCooldowns??={};
+  const now=Date.now(),last=Number(cfg.confessionCooldowns[i.user.id]||0),remaining=60000-(now-last);
+  if(remaining>0)return i.reply({content:'You can submit another confession in '+Math.ceil(remaining/1000)+' seconds.',ephemeral:true});
+  if(!raw&&!image)return i.reply({content:'Add a message or an image to your confession.',ephemeral:true});
+  if(image&&(!image.contentType?.startsWith('image/')||image.size>8*1024*1024))return i.reply({content:'Only images up to 8 MB are allowed. Nothing was posted.',ephemeral:true});
+  const {scanConfessionSubmission}=await import('./moderation-preload.js');
+  const scan=await scanConfessionSubmission(i.guild.id,raw,image);
+  if(!scan.available)return i.reply({content:'Confession moderation is temporarily unavailable, so this submission was not posted. Please contact a server admin.',ephemeral:true});
+  if(scan.reasons.length)return i.reply({content:'Your confession was blocked by the server '+scan.reasons.join(' and ')+' filter. Nothing was posted.',ephemeral:true});
+  const normalized=' '+raw.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').replace(/\s+/g,' ').trim()+' ';
+  const blocked=cfg.confessionFilteredWords.find(word=>normalized.includes(' '+word.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').replace(/\s+/g,' ').trim()+' '));
+  if(blocked)return i.reply({content:'Your confession contains a filtered word or phrase and was not posted.',ephemeral:true});
+  const safeMessage=raw.replace(/@/g,'@\u200b');
+  const embed=new EmbedBuilder().setColor(UI.panel).setTitle('Confession').setDescription(safeMessage||'Image confession').setTimestamp();
+  const files=[];
+  if(image){
+    const imageResponse=await fetch(image.url);
+    if(!imageResponse.ok)return i.reply({content:'I could not retrieve that image. Please try again.',ephemeral:true});
+    const imageBuffer=Buffer.from(await imageResponse.arrayBuffer());
+    const extension=(image.contentType.split('/')[1]||'png').replace(/[^a-z0-9]/gi,'');
+    files.push(new AttachmentBuilder(imageBuffer,{name:'confession-image.'+extension}));
+  }
+  if(reveal)embed.addFields({name:'Submitted by',value:'<@'+i.user.id+'>'}).setThumbnail(i.user.displayAvatarURL({size:256,dynamic:true}));
+  const row=new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('confess:start').setLabel('Post a confession').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('confess:delete').setLabel('Remove confession').setStyle(ButtonStyle.Secondary)
+  );
+  const posted=await channel.send({embeds:[embed],files,components:[row],allowedMentions:{parse:[]}});
+  cfg.confessionOwners[posted.id]=i.user.id;cfg.confessionCooldowns[i.user.id]=now;saveData();
+  const auditChannel=cfg.auditChannelId?await i.guild.channels.fetch(cfg.auditChannelId).catch(()=>null):null;
+  if(auditChannel?.isTextBased())await auditChannel.send({embeds:[new EmbedBuilder().setColor(0x92979f).setTitle('Confession submitted').setDescription('Submitter: <@'+i.user.id+'> ('+i.user.id+')\nConfession: <#'+channel.id+'> · https://discord.com/channels/'+i.guild.id+'/'+channel.id+'/'+posted.id+'\nIdentity public: '+(reveal?'Yes':'No')+'\nImage attached: '+(image?'Yes':'No')).setTimestamp()],allowedMentions:{parse:[]}}).catch(()=>{});
+  return i.reply({content:reveal?'Your confession has been posted with your identity revealed.':'Your confession has been posted anonymously. Only server staff can see who submitted it.',ephemeral:true});
+}
+
 client.on('interactionCreate',async i=>{
   console.log('[interaction] received:',i.id,i.type,i.isChatInputCommand()?i.commandName:'non-command');
   if(!i.inGuild())return;
   if(i.isChatInputCommand()&&i.commandName==='ping'){
     try{
-      await i.reply({content:'🏓 Pong!'});
-    }catch(e){
-      console.error('[interaction] ping reply failed:',e?.stack||e);
+    if(i.isModalSubmit()&&i.customId.startsWith('confess:submit:')){
+      const reveal=i.customId.endsWith(':reveal');
+      const raw=(i.fields.getTextInputValue('message')||'').normalize('NFKC').trim();
+      const uploaded=i.fields.getUploadedFiles('image');
+      return await handleConfessionSubmission(i,reveal,raw,uploaded?.first()||null);
     }
-    return;
-  }
-
-  if(i.isChatInputCommand()&&i.commandName!=='cmdblock'&&commandGuard.isBlacklisted(i.guild.id,i.user.id))return i.reply({content:"❌ You are command blacklisted and cannot use this bot's commands.",ephemeral:true}).catch(()=>{});
-
-  // Acknowledge /skulltop immediately before any async leaderboard work.
-  if(i.isChatInputCommand()&&i.commandName==='skulltop'){
-    try{
-      await i.reply({embeds:[skullboardEmbed(i.guild,i.user.id)],allowedMentions:{users:[]}});
-    }catch(e){
-      console.error('Skullboard interaction failed:',e?.stack||e?.message||e);
-      if(!i.replied&&!i.deferred)await i.reply({content:'❌ Something went wrong while loading the skull leaderboard.',ephemeral:true}).catch(()=>{});
+    if(i.isButton()&&(i.customId==='confess:choose:anonymous'||i.customId==='confess:choose:reveal')){
+      const error=await confessionEntryError(i.guild,i.user);
+      if(error)return i.reply({content:error,ephemeral:true});
+      return i.showModal(confessionModal(i.customId.endsWith(':reveal')));
     }
-    return;
-  }
-
-  // Handle /skulls before config, logging, or member fetches.
-  if(i.isChatInputCommand()&&i.commandName==='skulls'){
-    try{
-      const targetUser=i.options.getUser('user')||i.user;
-      const member=await i.guild.members.fetch(targetUser.id).catch(()=>null);
-      const count=getSkulls(i.guild.id,targetUser.id),cfg=getConfig(i.guild.id),stats=skullProgress(count);
-      const rankings=Object.entries(cfg.skulls||{}).map(([uid,total])=>({uid,total:Number(total)||0})).filter(x=>x.total>0).sort((a,b)=>b.total-a.total||a.uid.localeCompare(b.uid));
-      const rankIndex=rankings.findIndex(x=>x.uid===targetUser.id);
-      const card=await renderSkullCard({user:targetUser,skulls:count,xp:stats.xp,level:stats.level,rank:stats.rank,progress:stats.progress,nextLevelXp:stats.nextThreshold===null?null:stats.nextThreshold-stats.xp,bestMessage:Number(cfg.skullBestMessage?.[targetUser.id]||0),serverRank:rankIndex>=0?'#'+(rankIndex+1):'—',booster:Boolean(member?.premiumSinceTimestamp)});
-      const attachment=new AttachmentBuilder(card,{name:'skull-profile.png'});
-      const embed=new EmbedBuilder().setColor(UI.panel).setImage('attachment://skull-profile.png');
-      await i.reply({files:[attachment],allowedMentions:{parse:[]}});
-    }catch(e){
-      console.error('Skulls command failed:',e?.stack||e?.message||e);
-      if(!i.replied&&!i.deferred)await i.reply({content:'❌ Something went wrong while checking skulls.',ephemeral:true}).catch(()=>{});
+    if(i.isButton()&&i.customId==='confess:start'){
+      const error=await confessionEntryError(i.guild,i.user);
+      if(error)return i.reply({content:error,ephemeral:true});
+      return i.reply({content:'Choose how your confession should appear:',components:[confessionChoiceRow()],ephemeral:true});
     }
-    return;
-  }
-
-  const cfg=getConfig(i.guild.id);
-  const filterCommands=['nsfw','gore','logs','config','invites','spam'];
-  const moderationCommands=['warn','warns','clearwarns','timeout','kick','ban','lock','unlock','slowmode'];
-  const advancedCommands=['mod','mstats','history','cases','why','mode','privacy'];
-  if(advancedCommands.includes(i.commandName)){
-    const handler=globalThis.__juglrdModerationInteractionHandler;
-    if(typeof handler==='function')return handler(i);
-    return i.reply({content:'❌ Moderation systems are still loading. Please try again in a moment.',ephemeral:true}).catch(()=>{});
-  }
-  const handledCommands=new Set(['help','config','user','server','avatar','banner','role','poll','confess','clear','strike','ssetup','unstrike','oldstrikes','skulls','skulltop','giveskulls','takeskulls','cmdblock','nuke',...filterCommands,...moderationCommands]);
-  const replyError=async e=>{
-    console.error('Interaction failed:',e?.stack||e?.message||e);
-    if(!i.replied&&!i.deferred)await i.reply({embeds:[serverEmbed(i.guild,'❌ Error','Something went wrong.',0xed4245)],ephemeral:true}).catch(()=>{});
-  };
-  try{
     if(i.isButton()&&i.customId==='confess:delete'){
       if(!i.memberPermissions?.has(PermissionsBitField.Flags.ManageMessages))return i.reply({content:'You need Manage Messages to remove a confession.',ephemeral:true});
       const cfg=getConfig(i.guild.id);delete cfg.confessionOwners?.[i.message.id];delete cfg.skullReactionAwards?.[i.message.id];saveData();await i.message.delete().catch(()=>{});return i.reply({content:'Confession removed.',ephemeral:true}).catch(()=>{});
@@ -633,44 +659,9 @@ client.on('interactionCreate',async i=>{
       if(sub==='remove'){
         if(!await modOnly())return;
         const messageId=i.options.getString('message_id',true).trim();
-        const channel=cfg.confessionChannelId?await i.guild.channels.fetch(cfg.confessionChannelId).catch(()=>null):null;
-        const message=channel?.isTextBased()?await channel.messages.fetch(messageId).catch(()=>null):null;
-        if(!message)return i.reply({content:'I could not find that confession in the configured channel.',ephemeral:true});
-        delete cfg.confessionOwners[message.id];delete cfg.skullReactionAwards?.[message.id];saveData();
-        await message.delete().catch(()=>{});return i.reply({content:'Confession removed.',ephemeral:true});
-      }
-      const channel=cfg.confessionChannelId?await i.guild.channels.fetch(cfg.confessionChannelId).catch(()=>null):null;
-      if(!channel?.isTextBased())return i.reply({content:'Confessions are not configured yet. Ask a server manager to run /confess set first.',ephemeral:true});
-      if(cfg.confessionBlacklist?.[i.user.id])return i.reply({content:'You are not allowed to submit confessions in this server.',ephemeral:true});
-      cfg.confessionCooldowns??={};
-      const now=Date.now(),last=Number(cfg.confessionCooldowns[i.user.id]||0),remaining=60000-(now-last);
-      if(remaining>0)return i.reply({content:'You can submit another confession in '+Math.ceil(remaining/1000)+' seconds.',ephemeral:true});
-      const raw=(i.options.getString('message')||'').normalize('NFKC').trim();
-      const image=i.options.getAttachment('image');
-      if(!raw&&!image)return i.reply({content:'Add a message or an image to your confession.',ephemeral:true});
-      if(image){
-        if(!i.memberPermissions?.has(PermissionsBitField.Flags.AttachFiles))return i.reply({content:'You need the Attach Files permission to include an image.',ephemeral:true});
-        if(!image.contentType?.startsWith('image/'))return i.reply({content:'Only image attachments are allowed.',ephemeral:true});
-        if(image.size>8*1024*1024)return i.reply({content:'Images must be 8 MB or smaller.',ephemeral:true});
-      }
-      const {scanConfessionSubmission}=await import('./moderation-preload.js');
-      const scan=await scanConfessionSubmission(i.guild.id,raw,image);
-      if(!scan.available)return i.reply({content:'Confession moderation is temporarily unavailable, so this submission was not posted. Please contact a server admin.',ephemeral:true});
-      if(scan.reasons.length)return i.reply({content:'Your confession was blocked by the server '+scan.reasons.join(' and ')+' filter. Nothing was posted.',ephemeral:true});
-      const normalized=' '+raw.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').replace(/\s+/g,' ').trim()+' ';
-      const blocked=cfg.confessionFilteredWords.find(word=>normalized.includes(' '+word.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').replace(/\s+/g,' ').trim()+' '));
-      if(blocked)return i.reply({content:'Your confession contains a filtered word or phrase and was not posted.',ephemeral:true});
-      const reveal=i.options.getBoolean('reveal')||false,safeMessage=raw.replace(/@/g,'@\u200b');
-      const embed=new EmbedBuilder().setColor(UI.panel).setTitle('Confession').setDescription(safeMessage||'Image confession').setTimestamp();
-      const files=[];
-      if(image){const imageResponse=await fetch(image.url);if(!imageResponse.ok)return i.reply({content:'I could not retrieve that image. Please try again.',ephemeral:true});const imageBuffer=Buffer.from(await imageResponse.arrayBuffer());files.push(new AttachmentBuilder(imageBuffer,{name:'confession-image.'+(image.contentType.split('/')[1]||'png').replace(/[^a-z0-9]/gi,'')}));}
-      if(reveal)embed.addFields({name:'Submitted by',value:'<@'+i.user.id+'>'}).setThumbnail(i.user.displayAvatarURL({size:256,dynamic:true}));
-      const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('confess:delete').setLabel('Remove confession').setStyle(ButtonStyle.Secondary));
-      const posted=await channel.send({embeds:[embed],files,components:[row],allowedMentions:{parse:[]}});
-      cfg.confessionOwners[posted.id]=i.user.id;cfg.confessionCooldowns[i.user.id]=now;saveData();
-      const auditChannel=cfg.auditChannelId?await i.guild.channels.fetch(cfg.auditChannelId).catch(()=>null):null;
-      if(auditChannel?.isTextBased())await auditChannel.send({embeds:[new EmbedBuilder().setColor(0x92979f).setTitle('Confession submitted').setDescription('Submitter: <@'+i.user.id+'> ('+i.user.id+')\nConfession: <#'+channel.id+'> · https://discord.com/channels/'+i.guild.id+'/'+channel.id+'/'+posted.id+'\nIdentity public: '+(reveal?'Yes':'No')+'\nImage attached: '+(image?'Yes':'No')).setTimestamp()],allowedMentions:{parse:[]}}).catch(()=>{});
-      return i.reply({content:reveal?'Your confession has been posted with your identity revealed.':'Your confession has been posted anonymously. Only server staff can see who submitted it.',ephemeral:true});
+        const error=await confessionEntryError(i.guild,i.user);
+      if(error)return i.reply({content:error,ephemeral:true});
+      return i.reply({content:'Choose how your confession should appear:',components:[confessionChoiceRow()],ephemeral:true});
     }
     if(i.commandName==='poll'){
       const question=i.options.getString('question',true);
