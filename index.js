@@ -323,19 +323,35 @@ client.on('interactionCreate',async i=>{
 
     if(i.commandName==='config'){
       const status=value=>value?'✅':'❌';
-      const panel=new ContainerBuilder()
-        .setAccentColor(0xCEB287)
+      const iconURL=i.guild.iconURL({size:256});
+      let accentColor=0xCEB287;
+      if(iconURL){
+        try{
+          const response=await fetch(iconURL);
+          if(response.ok){
+            const sharp=(await import('sharp')).default;
+            const pixel=await sharp(Buffer.from(await response.arrayBuffer()))
+              .resize(1,1).flatten({background:'#CEB287'}).removeAlpha().raw().toBuffer();
+            accentColor=(pixel[0]<<16)|(pixel[1]<<8)|pixel[2];
+          }
+        }catch(e){console.warn('[config] Could not sample server icon colour:',e?.message||e);}
+      }
+      const section=new SectionBuilder()
         .addTextDisplayComponents(
           new TextDisplayBuilder().setContent(
-            '-# '+i.guild.name+' settings\n\n'+
-            '**CONTENT FILTERS**\n'+
-            status(cfg.nsfwFilter)+'  NSFW     '+status(cfg.goreFilter)+'  Gore\n\n'+
-            '**SERVER PROTECTION**\n'+
-            status(cfg.antiSpam)+'  Anti-spam     '+status(cfg.antiInvite)+'  Anti-invite\n\n'+
-            '**AUDIT LOGS**\n'+
+            '## Configuration\\n\\n'+
+            '**CONTENT FILTERS**\\n'+
+            status(cfg.nsfwFilter)+'  NSFW     '+status(cfg.goreFilter)+'  Gore\\n\\n'+
+            '**SERVER PROTECTION**\\n'+
+            status(cfg.antiSpam)+'  Anti-spam     '+status(cfg.antiInvite)+'  Anti-invite\\n\\n'+
+            '**AUDIT LOGS**\\n'+
             (cfg.auditChannelId?'<#'+cfg.auditChannelId+'>':'⚫ Not configured')
           )
         );
+      if(iconURL)section.setThumbnailAccessory(new ThumbnailBuilder().setURL(iconURL));
+      const panel=new ContainerBuilder()
+        .setAccentColor(accentColor)
+        .addSectionComponents(section);
       return i.reply({components:[panel],flags:MessageFlags.IsComponentsV2});
     }
     const user=i.options.getUser('user');
