@@ -76,7 +76,7 @@ function makeLog(guild, data) {
 }
 async function emit(guild, data) {
   if (!guild) return;
-  recordDashboardEvent(guild.id, 'audit', data.title || 'Audit event', data.color === C.danger ? 'danger' : data.color === C.warning ? 'warning' : 'info', data.description || '');
+  recordDashboardEvent(guild.id, 'audit', data.title || 'Audit event', data.color === C.danger ? 'danger' : data.color === C.warning ? 'warning' : 'info', data.description || '', { author: data.author || '', fields: data.fields || [] });
   return sendAuditLog(guild, makeLog(guild, data));
 }
 async function findExecutor(guild, type, targetId) {
