@@ -45,6 +45,33 @@ body{font-weight:550;background:radial-gradient(ellipse at 82% -12%,color-mix(in
 .nav .ico svg{width:17px;height:17px}
 .discordbtn{padding:11px 14px;font-size:13px}
 button:focus-visible,.pillbtn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+/* More restrained, native-feeling interface */
+:root,[data-theme=dark]{--bg:#111214;--panel:#181a1d;--panel2:#202226;--line:#2b2e33;--muted:#92959d;--shadow:none}
+[data-theme=light]{--bg:#f6f6f4;--panel:#fff;--panel2:#f1f1ef;--line:#e7e7e3;--muted:#777a80;--shadow:none}
+body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",Arial,sans-serif;font-weight:400;letter-spacing:-.012em;background:var(--bg)}
+/* SF Pro is used automatically on iPhone, iPad and Mac; other systems use their native UI fallback. */
+.brand strong,.top h1,.sectionhead h2{font-weight:650;letter-spacing:-.035em}
+.top h1{font-size:25px}
+.nav button{font-weight:500;letter-spacing:0}
+.nav button:hover{transform:none}
+.nav button.active .ico{box-shadow:none}
+.ico,.staticon{background:var(--panel2);color:var(--muted)}
+.nav .ico{border-radius:9px}
+.card{border-radius:13px;box-shadow:none;background:var(--panel);padding:17px}
+.card[data-card-nav]:hover{transform:none;box-shadow:none;border-color:var(--blue)}
+.statvalue{font-size:26px;font-weight:650;letter-spacing:-.045em}
+.statlabel{font-weight:500}
+.sectionhead h2{font-size:15px;font-weight:650}
+.pillbtn{font-weight:500;box-shadow:none}
+.pillbtn:hover{transform:none}
+.toolbar input,.toolbar select{border-radius:8px}
+.detailbox,.serverchip{border-radius:10px}
+.loginbox{border-radius:18px;box-shadow:none}
+.discordbtn{border-radius:9px}
+.tag{font-weight:600;letter-spacing:0}
+.table td{font-size:12px}
+.page.active{animation:none}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 </style></head>
 <body>
 <div id="root"><div class="login"><div class="loginbox"><div class="logo"><img src="__BOT_AVATAR_URL__" alt="Chug bot"></div><h1>Chug Analytics</h1><p>Your server, bot activity and security insights in one private place.</p><a class="discordbtn" href="/auth/discord">Continue with Discord</a><small>Private access · Discord authentication</small></div></div></div>
