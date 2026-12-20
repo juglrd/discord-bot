@@ -665,10 +665,6 @@ client.on('interactionCreate',async i=>{
       const files=[];
       if(image){const imageResponse=await fetch(image.url);if(!imageResponse.ok)return i.reply({content:'I could not retrieve that image. Please try again.',ephemeral:true});const imageBuffer=Buffer.from(await imageResponse.arrayBuffer());files.push(new AttachmentBuilder(imageBuffer,{name:'confession-image.'+(image.contentType.split('/')[1]||'png').replace(/[^a-z0-9]/gi,'')}));}
       if(reveal)embed.addFields({name:'Submitted by',value:'<@'+i.user.id+'>'}).setThumbnail(i.user.displayAvatarURL({size:256,dynamic:true}));
-      else if(!image){
-        const avatarResponse=await fetch(client.user.displayAvatarURL({extension:'png',size:256}));
-        if(avatarResponse.ok){const blurred=await sharp(Buffer.from(await avatarResponse.arrayBuffer())).resize(256,256,{fit:'cover'}).blur(18).png().toBuffer();embed.setThumbnail('attachment://confession-blurred.png');files.push(new AttachmentBuilder(blurred,{name:'confession-blurred.png'}));}
-      }
       const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('confess:delete').setLabel('Remove confession').setStyle(ButtonStyle.Secondary));
       const posted=await channel.send({embeds:[embed],files,components:[row],allowedMentions:{parse:[]}});
       cfg.confessionOwners[posted.id]=i.user.id;cfg.confessionCooldowns[i.user.id]=now;saveData();
