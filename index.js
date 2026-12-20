@@ -66,7 +66,7 @@ const commandGuard = globalThis.__juglrdCommandGuard ??= {
   }
 };
 const UI={panel:0x25242a};
-function commandEmbed(title,description,color=UI.panel){ return new EmbedBuilder().setTitle(title).setDescription(description).setColor(UI.panel).setFooter({text:'SUM • SERVER TOOLS'}).setTimestamp(); }
+function commandEmbed(title,description,color=UI.panel){ return new EmbedBuilder().setTitle(title).setDescription(description).setColor(UI.panel).setTimestamp(); }
 function warningEmbed(target,reason,moderator){
   const safeReason=String(reason||'No reason provided').replace(/\r?\n/g,' ').replace(/`/g,'ˋ').slice(0,800);
   return new EmbedBuilder()
@@ -308,7 +308,7 @@ client.on('interactionCreate',async i=>{
       const target=i.options.getUser('user',true),amount=i.options.getInteger('amount',true);
       if(target.bot)return i.reply({content:'❌ Bot accounts cannot have skulls.',ephemeral:true});
       const total=changeSkulls(i.guild.id,target.id,amount);
-      const embed=new EmbedBuilder().setAuthor({name:target.user.username,iconURL:target.displayAvatarURL({size:128})}).setTitle('Skulls added').setColor(UI.panel).setDescription('<@'+target.id+'> received **'+amount.toLocaleString()+'** skull'+(amount===1?'':'s')+'.').addFields({name:'NEW TOTAL',value:'**'+total.toLocaleString()+'**  💀',inline:true}).setFooter({text:'SUM • SKULL SYSTEM'}).setTimestamp();
+      const embed=new EmbedBuilder().setAuthor({name:target.username,iconURL:target.displayAvatarURL({size:128})}).setTitle('Skulls added').setColor(UI.panel).setDescription('<@'+target.id+'> received **'+amount.toLocaleString()+'** skull'+(amount===1?'':'s')+'.').addFields({name:'NEW TOTAL',value:'**'+total.toLocaleString()+'**  💀',inline:true}).setThumbnail(target.displayAvatarURL({size:256})).setTimestamp();
       return i.reply({embeds:[embed],allowedMentions:{users:[target.id]}});
     }
 
@@ -317,7 +317,7 @@ client.on('interactionCreate',async i=>{
       const target=i.options.getUser('user',true),amount=i.options.getInteger('amount',true);
       if(target.bot)return i.reply({content:'❌ Bot accounts cannot have skulls.',ephemeral:true});
       const before=getSkulls(i.guild.id,target.id),total=changeSkulls(i.guild.id,target.id,-amount),removed=before-total;
-      const embed=new EmbedBuilder().setAuthor({name:target.user.username,iconURL:target.user.displayAvatarURL({size:128})}).setTitle('Skulls removed').setColor(UI.panel).setDescription('<@'+target.id+'> lost **'+removed.toLocaleString()+'** skull'+(removed===1?'':'s')+'.').addFields({name:'NEW TOTAL',value:'**'+total.toLocaleString()+'**  💀',inline:true}).setFooter({text:'SUM • SKULL SYSTEM'}).setTimestamp();
+      const embed=new EmbedBuilder().setAuthor({name:target.username,iconURL:target.displayAvatarURL({size:128})}).setTitle('Skulls removed').setColor(UI.panel).setDescription('<@'+target.id+'> lost **'+removed.toLocaleString()+'** skull'+(removed===1?'':'s')+'.').addFields({name:'NEW TOTAL',value:'**'+total.toLocaleString()+'**  💀',inline:true}).setThumbnail(target.displayAvatarURL({size:256})).setTimestamp();
       return i.reply({embeds:[embed],allowedMentions:{users:[target.id]}});
     }
 
