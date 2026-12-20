@@ -1,4 +1,9 @@
+import fs from 'node:fs';
 import { WebhookClient, EmbedBuilder, PermissionsBitField } from 'discord.js';
+
+const DATA_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH
+  ? (process.env.RAILWAY_VOLUME_MOUNT_PATH.endsWith('/') ? process.env.RAILWAY_VOLUME_MOUNT_PATH.slice(0,-1) : process.env.RAILWAY_VOLUME_MOUNT_PATH) + '/settings.json'
+  : './settings.json';
 
 const webhookClients = new Map();
 const preview = (value, limit=900) => String(value || '').replace(/\u0000/g, '').replace(/\r?\n/g, ' ').replace(/\x60/g, 'ˋ').slice(0, limit);
@@ -12,12 +17,8 @@ function settings(guild) {
 }
 function saveSettings() {
   // The main process owns persistence; this updates the same shared settings object.
-  const fs = globalThis.__juglrdSettingsFs;
-  const file = globalThis.__juglrdSettingsPath;
-  if (fs && file) {
-    try { fs.writeFileSync(file, JSON.stringify(globalThis.__juglrdBotSettings, null, 2)); }
-    catch (error) { console.error('[audit] settings save failed:', error?.message || error); }
-  }
+  try { fs.writeFileSync(DATA_FILE, JSON.stringify(globalThis.__juglrdBotSettings, null, 2)); }
+  catch (error) { console.error('[audit] settings save failed:', error?.message || error); }
 }
 
 export async function configureAuditWebhook(guild, channel) {
