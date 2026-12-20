@@ -70,10 +70,12 @@ async function findExecutor(guild, type, targetId) {
   const logs = await guild.fetchAuditLogs({ type, limit: 8 }).catch(() => null);
   if (!logs) return null;
   const now = Date.now();
-  const entries = [...logs.entries.values()];
-  return entries.find(entry => entry.target?.id === targetId && now - entry.createdTimestamp < 12_000)
-    || entries.find(entry => now - entry.createdTimestamp < 5_000)
-    || null;
+  // Never guess an executor from an unrelated audit entry.
+  return [...logs.entries.values()].find(entry =>
+    entry.target?.id === targetId &&
+    now - entry.createdTimestamp >= 0 &&
+    now - entry.createdTimestamp < 15_000
+  ) || null;
 }
 async function stripActor(guild, executor, reason) {
   if (!executor || executor.id === guild.ownerId || executor.id === guild.client.user.id) return 'Protected account; no roles removed';
@@ -176,7 +178,18 @@ export async function handleAntiNukeCommand(i) {
     await log(i.guild, 'Anti-nuke disabled', 'Protection has been turned off.', 0xe0a33a);
     return i.reply({ content: 'Anti-nuke protection disabled.', ephemeral: true });
   }
-  return i.reply({ embeds: [logEmbed('Anti-nuke status', '**Status:** ' + (c.enabled ? 'Enabled' : 'Disabled') + '\n**Audit channel:** ' + (c.logChannelId ? '<#' + c.logChannelId + '>' : 'Not set') + '\n**Ban/kick:** 5 / 10s\n**Channel delete:** 3 / 10s\n**Channel create:** 5 / 10s\n**Role create/delete/update:** 4 / 10s')], ephemeral: true });
+  const thresholdLines = Object.entries(c.thresholds || DEFAULT_THRESHOLDS)
+    .map(([name, value]) => '**' + name + ':** ' + value + ' actions / 10s')
+    .join('\\n');
+  return i.reply({
+    embeds: [logEmbed('Anti-nuke status',
+      '**Status:** ' + (c.enabled ? 'Enabled' : 'Disabled') +
+      '\\n**Audit channel:** ' + (c.logChannelId ? '<#' + c.logChannelId + '>' : 'Not set') +
+      '\\n\\n**Configured thresholds**\\n' + thresholdLines +
+      '\\n\\nRole deletion/update events are detected and attributed, but deleted roles and previous permission states cannot currently be fully restored.'
+    )],
+    ephemeral: true
+  });
 }
 export function installAntiNuke(client) {
   for (const guild of client.guilds.cache.values()) for (const channel of guild.channels.cache.values()) rememberChannel(channel);
