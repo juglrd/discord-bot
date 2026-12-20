@@ -69,7 +69,7 @@ function makeLog(guild, data) {
     .setDescription(data.description || ' ')
     .addFields((data.fields || []).slice(0, 25))
     .setTimestamp()
-    .setFooter({ text: data.footer || (guild.name + ' • Audit log') });
+    .setFooter({ text: data.footer || (guild.name + ' • Chug Audit') });
   if (data.author) embed.setAuthor({ name: data.author });
   return embed;
 }
