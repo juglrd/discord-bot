@@ -339,7 +339,7 @@ client.on('interactionCreate',async i=>{
       const section=new SectionBuilder()
         .addTextDisplayComponents(
           new TextDisplayBuilder().setContent(
-            '## Configuration\\n\\n'+
+            '### Configuration\\n\\n'+
             '**CONTENT FILTERS**\\n'+
             status(cfg.nsfwFilter)+'  NSFW     '+status(cfg.goreFilter)+'  Gore\\n\\n'+
             '**SERVER PROTECTION**\\n'+
