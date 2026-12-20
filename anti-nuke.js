@@ -9,14 +9,34 @@ const MAIN_SETTINGS_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH ? path.join(pro
 let mainSettings = {};
 try { mainSettings = JSON.parse(fs.readFileSync(MAIN_SETTINGS_FILE, 'utf8')); } catch {}
 const WINDOW_MS = 10_000;
-const DEFAULT_THRESHOLDS = { ban: 5, kick: 5, channelDelete: 3, channelCreate: 5, roleCreate: 4, roleDelete: 4, roleUpdate: 6 };
+const DEFAULT_THRESHOLDS = { ban: 5, kick: 5, channelDelete: 3, channelCreate: 5, roleCreate: 4, roleDelete: 4, roleUpdate: 6, channelPermissionUpdate: 5 };
 const DEFAULTS = { enabled: false, logChannelId: null, trustedUserIds: [], thresholds: DEFAULT_THRESHOLDS };
 let settings = {};
 try { settings = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch {}
 const guildSettings = new Map();
 const channelSnapshots = new Map();
+const roleSnapshots = new Map();
 const buckets = new Map();
 const recentActions = new Set();
+const joinBuckets = new Map();
+const SNAPSHOT_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH
+  ? path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'anti-nuke-snapshots.json')
+  : './anti-nuke-snapshots.json';
+try {
+  const saved = JSON.parse(fs.readFileSync(SNAPSHOT_FILE, 'utf8'));
+  for (const [key, value] of Object.entries(saved.channels || {})) channelSnapshots.set(key, value);
+  for (const [key, value] of Object.entries(saved.roles || {})) roleSnapshots.set(key, value);
+} catch {}
+function saveSnapshots() {
+  try {
+    fs.writeFileSync(SNAPSHOT_FILE, JSON.stringify({
+      channels: Object.fromEntries(channelSnapshots),
+      roles: Object.fromEntries(roleSnapshots)
+    }));
+  } catch (error) {
+    console.error('[anti-nuke] snapshot save failed:', error?.message || error);
+  }
+}
 
 function save() {
   try { fs.writeFileSync(DATA_FILE, JSON.stringify(Object.fromEntries(guildSettings), null, 2)); }
@@ -46,6 +66,33 @@ function rememberChannel(channel) {
     permissionOverwrites: channel.permissionOverwrites?.cache?.map(x => ({ id: x.id, type: x.type, allow: x.allow.bitfield.toString(), deny: x.deny.bitfield.toString() })) || []
   };
   channelSnapshots.set(channel.guild.id + ':' + channel.id, snap);
+  saveSnapshots();
+}
+function rememberRole(role) {
+  if (!role?.guild || !role.id || role.id === role.guild.id || role.managed) return;
+  roleSnapshots.set(role.guild.id + ':' + role.id, {
+    name: role.name,
+    color: role.color,
+    hoist: role.hoist,
+    mentionable: role.mentionable,
+    permissions: role.permissions.bitfield.toString(),
+    position: role.position
+  });
+  saveSnapshots();
+}
+async function restoreRole(guild, roleId) {
+  const snap = roleSnapshots.get(guild.id + ':' + roleId);
+  if (!snap) return 'No saved role snapshot was available';
+  const role = await guild.roles.create({
+    name: snap.name,
+    color: snap.color,
+    hoist: snap.hoist,
+    mentionable: snap.mentionable,
+    permissions: BigInt(snap.permissions),
+    reason: 'Chug anti-nuke: restore deleted role'
+  });
+  if (Number.isFinite(snap.position)) await role.setPosition(snap.position).catch(() => {});
+  return 'Recreated role **' + role.name + '**. Previous member assignments cannot be restored automatically.';
 }
 async function restoreChannel(guild, channelId) {
   const snap = channelSnapshots.get(guild.id + ':' + channelId);
@@ -144,6 +191,24 @@ async function track(guild, action, executor, details, affected = []) {
       if (role?.editable && role.id !== guild.id) await role.delete('Chug anti-nuke: mass role creation').catch(() => {});
     }
   }
+  if (action === 'roleDelete') {
+    for (const id of [...new Set(recent.map(x => x.item).filter(Boolean))]) {
+      const result = await restoreRole(guild, id).catch(error => 'Role restore failed: ' + (error?.message || error));
+      await log(guild, 'Role recovery', result, 0x57b77a);
+    }
+  }
+  if (action === 'roleUpdate') {
+    for (const id of [...new Set(recent.map(x => x.item).filter(Boolean))]) {
+      const snap = roleSnapshots.get(guild.id + ':' + id);
+      const role = await guild.roles.fetch(id).catch(() => null);
+      if (!snap || !role?.editable) continue;
+      await role.edit({
+        name: snap.name, color: snap.color, hoist: snap.hoist,
+        mentionable: snap.mentionable, permissions: BigInt(snap.permissions),
+        reason: 'Chug anti-nuke: restore previous role settings'
+      }).catch(error => log(guild, 'Role recovery failed', error?.message || 'Could not restore role', 0xed4245));
+    }
+  }
 }
 async function auditAndTrack(guild, action, auditType, targetId, details, affected = []) {
   const entry = await findExecutor(guild, auditType, targetId);
@@ -212,27 +277,75 @@ export async function handleAntiNukeCommand(i) {
 export function installAntiNuke(client) {
   for (const guild of client.guilds.cache.values()) for (const channel of guild.channels.cache.values()) rememberChannel(channel);
   client.on('channelCreate', channel => { rememberChannel(channel); const guild = channel.guild; if (cfg(guild.id).enabled) auditAndTrack(guild, 'channelCreate', AuditLogEvent.ChannelCreate, channel.id, 'Channel created: **' + channel.name + '**', [channel]).catch(() => {}); });
-  client.on('channelUpdate', (_old, channel) => rememberChannel(channel));
+  client.on('channelUpdate', (oldChannel, channel) => {
+    if (cfg(channel.guild.id).enabled) {
+      const before = oldChannel.permissionOverwrites?.cache?.map(x => x.id + ':' + x.allow.bitfield + ':' + x.deny.bitfield).sort().join('|') || '';
+      const after = channel.permissionOverwrites?.cache?.map(x => x.id + ':' + x.allow.bitfield + ':' + x.deny.bitfield).sort().join('|') || '';
+      if (before !== after) auditAndTrack(channel.guild, 'channelPermissionUpdate', AuditLogEvent.ChannelOverwriteUpdate, channel.id,
+        'Channel permission overwrites changed: **' + channel.name + '**').catch(() => {});
+    }
+    rememberChannel(channel);
+  });
   client.on('channelDelete', channel => {
     const guild = channel.guild;
     if (cfg(guild.id).enabled) auditAndTrack(guild, 'channelDelete', AuditLogEvent.ChannelDelete, channel.id, 'Channel deleted: **' + channel.name + '**', [channel.id]).catch(() => {});
   });
   client.on('guildBanAdd', ban => { if (cfg(ban.guild.id).enabled) auditAndTrack(ban.guild, 'ban', AuditLogEvent.MemberBanAdd, ban.user.id, 'Member banned: <@' + ban.user.id + '>').catch(() => {}); });
   client.on('guildMemberRemove', member => { if (cfg(member.guild.id).enabled) auditAndTrack(member.guild, 'kick', AuditLogEvent.MemberKick, member.id, 'Member removed (possible kick): <@' + member.id + '>').catch(() => {}); });
-  client.on('roleCreate', role => { if (cfg(role.guild.id).enabled) auditAndTrack(role.guild, 'roleCreate', AuditLogEvent.RoleCreate, role.id, 'Role created: **' + role.name + '**', [role]).catch(() => {}); });
-  client.on('roleDelete', role => { if (cfg(role.guild.id).enabled) auditAndTrack(role.guild, 'roleDelete', AuditLogEvent.RoleDelete, role.id, 'Role deleted: **' + role.name + '**').catch(() => {}); });
-  client.on('roleUpdate', (_old, role) => { if (cfg(role.guild.id).enabled) auditAndTrack(role.guild, 'roleUpdate', AuditLogEvent.RoleUpdate, role.id, 'Role or role permissions changed: **' + role.name + '**').catch(() => {}); });
+  client.on('roleCreate', role => {
+    if (cfg(role.guild.id).enabled) auditAndTrack(role.guild, 'roleCreate', AuditLogEvent.RoleCreate, role.id, 'Role created: **' + role.name + '**', [role]).catch(() => {});
+    rememberRole(role);
+  });
+  client.on('roleDelete', role => {
+    if (cfg(role.guild.id).enabled) auditAndTrack(role.guild, 'roleDelete', AuditLogEvent.RoleDelete, role.id, 'Role deleted: **' + role.name + '**', [role.id]).catch(() => {});
+  });
+  client.on('roleUpdate', (oldRole, role) => {
+    if (cfg(role.guild.id).enabled) auditAndTrack(role.guild, 'roleUpdate', AuditLogEvent.RoleUpdate, role.id, 'Role or role permissions changed: **' + role.name + '**', [role.id]).catch(() => {});
+    rememberRole(oldRole);
+  });
   client.on('guildMemberUpdate', (oldMember, member) => {
     if (!cfg(member.guild.id).enabled) return;
     const before = oldMember.roles.cache.map(r => r.id).sort().join(',');
     const after = member.roles.cache.map(r => r.id).sort().join(',');
-    if (before !== after) auditAndTrack(member.guild, 'roleUpdate', AuditLogEvent.MemberRoleUpdate, member.id, 'Member role assignment changed: <@' + member.id + '>').catch(() => {});
+    if (before !== after) log(member.guild, 'Member role assignment changed', 'Member: <@' + member.id + '>\nRole assignments changed. This is logged separately and does not count towards the server-role anti-nuke threshold.', 0x92979f).catch(() => {});
   });
   client.on('guildMemberAdd', member => {
-    if (member.user.bot && cfg(member.guild.id).enabled) auditAndTrack(member.guild, 'botAdd', AuditLogEvent.BotAdd, member.id, 'Bot added: <@' + member.id + '>').catch(() => {});
+    if (!cfg(member.guild.id).enabled) return;
+    if (member.user.bot) {
+      auditAndTrack(member.guild, 'botAdd', AuditLogEvent.BotAdd, member.id,
+        'Bot added: <@' + member.id + '>. Review whether this bot was authorised.').catch(() => {});
+    }
+    const now = Date.now();
+    const recent = (joinBuckets.get(member.guild.id) || []).filter(item => now - item.at <= 15_000);
+    recent.push({ at: now, id: member.id, createdAt: member.user.createdTimestamp });
+    joinBuckets.set(member.guild.id, recent);
+    if (recent.length === 8) {
+      const oldestAccount = Math.min(...recent.map(item => item.createdAt));
+      const youngestDays = Math.max(0, Math.floor((now - oldestAccount) / 86_400_000));
+      log(member.guild, '🚨 Possible join raid',
+        '**8 members joined within 15 seconds.**\nYoungest account in this burst: **' + youngestDays + ' day(s)**.\n**Response:** Alert only. No members were automatically kicked or banned.',
+        0xe0a33a).catch(() => {});
+    }
   });
-  client.on('webhookUpdate', channel => {
-    if (cfg(channel.guild.id).enabled) log(channel.guild, 'Webhook configuration changed', 'Webhook created, deleted or updated in <#' + channel.id + '>. Chug recorded the event; inspect Discord audit logs for the executor.', 0xe0a33a).catch(() => {});
+  client.on('webhookUpdate', async channel => {
+    if (!cfg(channel.guild.id).enabled) return;
+    const types = [AuditLogEvent.WebhookCreate, AuditLogEvent.WebhookDelete, AuditLogEvent.WebhookUpdate];
+    const entries = [];
+    for (const type of types) {
+      const logs = await channel.guild.fetchAuditLogs({ type, limit: 6 }).catch(() => null);
+      const match = [...(logs?.entries?.values() || [])].find(entry =>
+        (entry.extra?.channel?.id === channel.id || entry.target?.channelId === channel.id) &&
+        Date.now() - entry.createdTimestamp >= 0 && Date.now() - entry.createdTimestamp < 15_000
+      );
+      if (match) { entries.push(match); break; }
+    }
+    const entry = entries[0];
+    const actor = entry?.executor ? '<@' + entry.executor.id + '>' : 'Could not verify from audit logs';
+    await log(channel.guild, 'Webhook configuration changed',
+      '**Channel:** <#' + channel.id + '>\n**Actor:** ' + actor +
+      '\n**Action:** ' + (entry?.action === AuditLogEvent.WebhookCreate ? 'Created' : entry?.action === AuditLogEvent.WebhookDelete ? 'Deleted' : entry ? 'Updated' : 'Unknown') +
+      '\n**Response:** Logged for staff review. Webhooks are not automatically deleted because Discord may not expose the exact affected webhook safely.',
+      0xe0a33a);
   });
   console.log('[anti-nuke] protection listeners installed');
 }
