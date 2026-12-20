@@ -569,20 +569,6 @@ async function confessionEntryError(guild,user){
 }
 async function handleConfessionSubmission(i,reveal,raw,image){
   const cfg=getConfig(i.guild.id);
-  if(i.isButton()&&i.customId.startsWith('skulltop:page:')){
-    const [, ,ownerId,pageText]=i.customId.split(':');
-    if(i.user.id!==ownerId)return i.reply({content:'Only the person who opened this leaderboard can change its page.',ephemeral:true});
-    try{
-      await i.deferUpdate();
-      const page=Number(pageText)===1?1:0;
-      const png=await renderSkullLeaderboardCard(i.guild,ownerId,page);
-      const button=new ButtonBuilder().setCustomId('skulltop:page:'+ownerId+':'+(page===0?1:0)).setLabel(page===0?'Next page':'Previous page').setStyle(ButtonStyle.Secondary);
-      return await i.editReply({files:[new AttachmentBuilder(png,{name:'skull-leaderboard.png'})],attachments:[],components:[new ActionRowBuilder().addComponents(button)],allowedMentions:{parse:[]}});
-    }catch(error){
-      console.error('[skulltop] page update failed:',error?.stack||error);
-      return i.followUp({content:'Could not load that leaderboard page. Please try again.',ephemeral:true}).catch(()=>{});
-    }
-  }
   const channel=cfg.confessionChannelId?await i.guild.channels.fetch(cfg.confessionChannelId).catch(()=>null):null;
   if(!channel?.isTextBased())return i.reply({content:'Confessions are not configured yet. Ask a server manager to run /confess set first.',ephemeral:true});
   if(cfg.confessionBlacklist?.[i.user.id])return i.reply({content:'You are not allowed to submit confessions in this server.',ephemeral:true});
@@ -663,6 +649,20 @@ client.on('interactionCreate',async i=>{
   if(i.isChatInputCommand()&&i.commandName!=='cmdblock'&&commandGuard.isBlacklisted(i.guild.id,i.user.id))return i.reply({content:"❌ You are command blacklisted and cannot use this bot's commands.",ephemeral:true}).catch(()=>{});
 
   const cfg=getConfig(i.guild.id);
+  if(i.isButton()&&i.customId.startsWith('skulltop:page:')){
+    const [, ,ownerId,pageText]=i.customId.split(':');
+    if(i.user.id!==ownerId)return i.reply({content:'Only the person who opened this leaderboard can change its page.',ephemeral:true});
+    try{
+      await i.deferUpdate();
+      const page=Number(pageText)===1?1:0;
+      const png=await renderSkullLeaderboardCard(i.guild,ownerId,page);
+      const button=new ButtonBuilder().setCustomId('skulltop:page:'+ownerId+':'+(page===0?1:0)).setLabel(page===0?'Next page':'Previous page').setStyle(ButtonStyle.Secondary);
+      return await i.editReply({files:[new AttachmentBuilder(png,{name:'skull-leaderboard.png'})],attachments:[],components:[new ActionRowBuilder().addComponents(button)],allowedMentions:{parse:[]}});
+    }catch(error){
+      console.error('[skulltop] page update failed:',error?.stack||error);
+      return i.followUp({content:'Could not load that leaderboard page. Please try again.',ephemeral:true}).catch(()=>{});
+    }
+  }
   if(i.isButton()&&i.customId.startsWith('skfarm:')){const [,action,id]=i.customId.split(':'),b=cfg.skullBattles?.[id];if(!b)return i.reply({content:'This farming session is no longer available.',ephemeral:true});if(action==='decline'){if(i.user.id!==b.challengedId)return i.reply({content:'Only the challenged player can decline.',ephemeral:true});b.status='declined';saveData();return i.update({content:'💀 Challenge declined.',components:[]});}if(action==='accept'){if(i.user.id!==b.challengedId)return i.reply({content:'Only the challenged player can accept.',ephemeral:true});if(Date.now()-b.createdAt>300000){b.status='expired';saveData();return i.update({content:'Challenge expired. Start another one.',components:[]});}if(!i.message.startThread)return i.reply({content:'Cannot create a thread here.',ephemeral:true});const thread=await i.message.startThread({name:'Skull farming · '+b.challengerName+' vs '+b.challengedName,autoArchiveDuration:60});b.status='active';b.threadId=thread.id;b.endsAt=Date.now()+SKULL_BATTLE_DURATION_MS;b.scores={[b.challengerId]:0,[b.challengedId]:0};await thread.members.add(b.challengerId).catch(()=>{});await thread.members.add(b.challengedId).catch(()=>{});const score=await thread.send({embeds:[skullBattleScoreEmbed(b)],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('skfarm:abort:'+id).setLabel('End farming · Forfeit').setStyle(ButtonStyle.Danger))]});b.scoreMessageId=score.id;saveData();scheduleSkullBattle(i.guild,id);return i.update({content:'Farming session started: <#'+thread.id+'>',components:[]});}if(action==='abort'){if(b.status!=='active'||![b.challengerId,b.challengedId].includes(i.user.id))return i.reply({content:'Only an active participant can forfeit this farming session.',ephemeral:true});await i.deferUpdate();return finishSkullBattle(i.guild,id,i.user.id);}}
    if(i.isButton()&&i.customId.startsWith('skulls:page:')){const [, ,ownerId,targetId]=i.customId.split(':');if(i.user.id!==ownerId)return i.reply({content:'Only the person who opened this profile can change its page.',ephemeral:true});const target=await client.users.fetch(targetId).catch(()=>null);if(!target)return i.reply({content:'User not found.',ephemeral:true});const r=skullBattleStats(cfg,targetId),png=await renderSkullStatsCard(target,r);return i.update({embeds:[],files:[new AttachmentBuilder(png,{name:'skull-stats.png'})],attachments:[],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('skulls:main:'+ownerId+':'+targetId).setLabel('Previous page').setStyle(ButtonStyle.Secondary))]});}
    if(i.isButton()&&i.customId.startsWith('skulls:main:')){const [, ,ownerId,targetId]=i.customId.split(':');if(i.user.id!==ownerId)return i.reply({content:'Only the person who opened this profile can change its page.',ephemeral:true});const target=await client.users.fetch(targetId).catch(()=>null);if(!target)return i.reply({content:'User not found.',ephemeral:true});const count=getSkulls(i.guild.id,targetId),p=skullProgress(count),rankings=Object.entries(cfg.skulls||{}).map(([uid,total])=>({uid,total:Number(total)||0})).filter(x=>x.total>0).sort((a,b)=>b.total-a.total||a.uid.localeCompare(b.uid)),idx=rankings.findIndex(x=>x.uid===targetId),member=await i.guild.members.fetch(targetId).catch(()=>null),png=await renderSkullCard({user:target,skulls:count,xp:p.xp,level:p.level,rank:p.rank,progress:p.progress,nextLevelXp:p.nextThreshold===null?null:p.nextThreshold-p.xp,bestMessage:Number(cfg.skullBestMessage?.[targetId]||0),serverRank:idx>=0?'#'+(idx+1):'Unranked',booster:!!member?.premiumSinceTimestamp});return i.update({embeds:[],files:[new AttachmentBuilder(png,{name:'skulls.png'})],attachments:[],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('skulls:page:'+ownerId+':'+targetId).setLabel('Next page').setStyle(ButtonStyle.Secondary))]});}
