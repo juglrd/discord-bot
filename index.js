@@ -510,6 +510,30 @@ client.on('interactionCreate',async i=>{
   if(!i.inGuild())return;
   if(i.isChatInputCommand()&&i.commandName==='ping'){
     try{
+      await i.reply({content:'🏓 Pong!'});
+    }catch(e){
+      console.error('[interaction] ping reply failed:',e?.stack||e);
+    }
+    return;
+  }
+
+  if(i.isChatInputCommand()&&i.commandName!=='cmdblock'&&commandGuard.isBlacklisted(i.guild.id,i.user.id))return i.reply({content:"❌ You are command blacklisted and cannot use this bot's commands.",ephemeral:true}).catch(()=>{});
+
+  const cfg=getConfig(i.guild.id);
+  const filterCommands=['nsfw','gore','logs','config','invites','spam'];
+  const moderationCommands=['warn','warns','clearwarns','timeout','kick','ban','lock','unlock','slowmode'];
+  const advancedCommands=['mod','mstats','history','cases','why','mode','privacy'];
+  if(advancedCommands.includes(i.commandName)){
+    const handler=globalThis.__juglrdModerationInteractionHandler;
+    if(typeof handler==='function')return handler(i);
+    return i.reply({content:'❌ Moderation systems are still loading. Please try again in a moment.',ephemeral:true}).catch(()=>{});
+  }
+  const handledCommands=new Set(['help','config','user','server','avatar','banner','role','poll','confess','clear','strike','ssetup','unstrike','oldstrikes','skulls','skulltop','giveskulls','takeskulls','cmdblock','nuke',...filterCommands,...moderationCommands]);
+  const replyError=async e=>{
+    console.error('Interaction failed:',e?.stack||e?.message||e);
+    if(!i.replied&&!i.deferred)await i.reply({embeds:[serverEmbed(i.guild,'❌ Error','Something went wrong.',0xed4245)],ephemeral:true}).catch(()=>{});
+  };
+  try{
     if(i.isModalSubmit()&&i.customId.startsWith('confess:submit:')){
       const reveal=i.customId.endsWith(':reveal');
       const raw=(i.fields.getTextInputValue('message')||'').normalize('NFKC').trim();
@@ -638,7 +662,7 @@ client.on('interactionCreate',async i=>{
       const modOnly=async()=>{if(!canManageServer(i.member))await i.reply({content:'You need Manage Server to use confession admin controls.',ephemeral:true});return canManageServer(i.member);};
       if(sub==='set'){
         if(!await modOnly())return;
-        const channel=i.options.getChannel('channel',true);cfg.confessionChannelId=channel.id;saveData();
+        const channel= i.options.getChannel('channel',true);cfg.confessionChannelId=channel.id;saveData();
         return i.reply({content:'Confessions will now be posted in '+channel+'.',ephemeral:true});
       }
       if(sub==='block'||sub==='unblock'){
@@ -648,7 +672,7 @@ client.on('interactionCreate',async i=>{
         const words=cfg.confessionFilteredWords;
         if(sub==='block'){if(words.includes(word))return i.reply({content:'That word or phrase is already filtered.',ephemeral:true});words.push(word);saveData();return i.reply({content:'Added '+word+' to the confession filter.',ephemeral:true});}
         const index=words.indexOf(word);if(index===-1)return i.reply({content:'That word or phrase is not in the filter.',ephemeral:true});
-        words.splice(index,1);saveData();return i.reply({content:'Removed '+word+' from the filter.',ephemeral:true});
+        words.splice(index,1);saveData();return i.reply({content:'Removed '+word+' from the confession filter.',ephemeral:true});
       }
       if(sub==='blacklist'||sub==='unblacklist'){
         if(!await modOnly())return;
@@ -659,7 +683,13 @@ client.on('interactionCreate',async i=>{
       if(sub==='remove'){
         if(!await modOnly())return;
         const messageId=i.options.getString('message_id',true).trim();
-        const error=await confessionEntryError(i.guild,i.user);
+        const channel=cfg.confessionChannelId?await i.guild.channels.fetch(cfg.confessionChannelId).catch(()=>null):null;
+        const message=channel?.isTextBased()?await channel.messages.fetch(messageId).catch(()=>null):null;
+        if(!message)return i.reply({content:'I could not find that confession in the configured channel.',ephemeral:true});
+        delete cfg.confessionOwners[message.id];delete cfg.skullReactionAwards?.[message.id];saveData();
+        await message.delete().catch(()=>{});return i.reply({content:'Confession removed.',ephemeral:true});
+      }
+      const error=await confessionEntryError(i.guild,i.user);
       if(error)return i.reply({content:error,ephemeral:true});
       return i.reply({content:'Choose how your confession should appear:',components:[confessionChoiceRow()],ephemeral:true});
     }
