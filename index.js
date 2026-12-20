@@ -216,7 +216,8 @@ const slashCommands=[
  new SlashCommandBuilder().setName('addskulls').setDescription('Add skulls to a user').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild).addUserOption(o=>o.setName('user').setDescription('User receiving skulls').setRequired(true)).addIntegerOption(o=>o.setName('amount').setDescription('Amount to add').setMinValue(1).setMaxValue(100000).setRequired(true)),
  new SlashCommandBuilder().setName('removeskulls').setDescription('Remove skulls from a user').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild).addUserOption(o=>o.setName('user').setDescription('User losing skulls').setRequired(true)).addIntegerOption(o=>o.setName('amount').setDescription('Amount to remove').setMinValue(1).setMaxValue(100000).setRequired(true)),
  new SlashCommandBuilder().setName('blacklist').setDescription("Block or unblock a user from using this bot's commands").addSubcommand(s=>s.setName('add').setDescription('Block a user').addUserOption(o=>o.setName('user').setDescription('User to block').setRequired(true))).addSubcommand(s=>s.setName('remove').setDescription('Allow a user again').addUserOption(o=>o.setName('user').setDescription('User to unblock').setRequired(true))),
- new SlashCommandBuilder().setName('channelmode').setDescription('Set detection mode for this channel').addStringOption(o=>o.setName('mode').setDescription('Detection mode').setRequired(true).addChoices({name:'normal',value:'normal'},{name:'strict',value:'strict'},{name:'media',value:'media'},{name:'off',value:'off'}))
+ new SlashCommandBuilder().setName('channelmode').setDescription('Set detection mode for this channel').addStringOption(o=>o.setName('mode').setDescription('Detection mode').setRequired(true).addChoices({name:'normal',value:'normal'},{name:'strict',value:'strict'},{name:'media',value:'media'},{name:'off',value:'off'})),
+ new SlashCommandBuilder().setName('privacyprotection').setDescription('Configure automatic removal of exposed personal information').addStringOption(o=>o.setName('state').setDescription('Enable or disable privacy protection').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})).addStringOption(o=>o.setName('scope').setDescription('What should be scanned').setRequired(true).addChoices({name:'Text',value:'text'},{name:'Images',value:'images'},{name:'Both',value:'both'}))
 ].map(c=>c.toJSON());
 
 client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
@@ -269,7 +270,7 @@ client.on('interactionCreate',async i=>{
   const cfg=getConfig(i.guild.id);
   const filterCommands=['prefix','nsfw','gore','setlogs','config','antiinvite','antispam'];
   const moderationCommands=['warn','warnings','clearwarnings','timeout','kick','ban','lock','unlock','slowmode'];
-  const advancedCommands=['modpanel','modstats','history','why','channelmode'];
+  const advancedCommands=['modpanel','modstats','history','why','channelmode','privacyprotection'];
   if(advancedCommands.includes(i.commandName)){
     const handler=globalThis.__juglrdModerationInteractionHandler;
     if(typeof handler==='function')return handler(i);
