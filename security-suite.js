@@ -75,6 +75,7 @@ function definition(){
  c.addSubcommand(s=>s.setName('panic').setDescription('Enable or disable emergency lockdown').addStringOption(o=>o.setName('state').setDescription('on or off').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})));
  c.addSubcommand(s=>s.setName('backup').setDescription('Create a server configuration snapshot'));
  c.addSubcommand(s=>s.setName('backups').setDescription('List recent server backups'));
+ c.addSubcommand(s=>s.setName('restore').setDescription('Restore missing roles and channels from a backup').addStringOption(o=>o.setName('id').setDescription('Backup ID').setRequired(true)));
  c.addSubcommand(s=>s.setName('compare').setDescription('Compare the two latest backups'));
  c.addSubcommand(s=>s.setName('watchlist').setDescription('Manage private staff watchlist').addStringOption(o=>o.setName('action').setDescription('add, remove or list').setRequired(true).addChoices({name:'add',value:'add'},{name:'remove',value:'remove'},{name:'list',value:'list'})).addUserOption(o=>o.setName('user').setDescription('Member')).addStringOption(o=>o.setName('reason').setDescription('Reason')));
  c.addSubcommand(s=>s.setName('member').setDescription('View member context signals').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)));
@@ -98,6 +99,36 @@ async function handle(i){
  if(sub==='panic'){await i.deferReply({ephemeral:true});const r=await panic(i.guild,i.options.getString('state')==='on',i.user.id);return i.editReply((r.ok?'✅ ':'ℹ️ ')+r.text);}
  if(sub==='backup'){const b=snapshot(i.guild);s.backups.push(b);s.backups=s.backups.slice(-10);save();logEvent(i.guild.id,'Server backup created','success','Saved '+b.roles.length+' roles and '+b.channels.length+' channels.',i.user.id,[{name:'Backup ID',value:b.id}]);return i.reply({content:'Backup created: '+b.id+'\nSaved '+b.roles.length+' roles and '+b.channels.length+' channels. Messages and attachments are not included.',ephemeral:true});}
  if(sub==='backups'){const lines=s.backups.slice().reverse().map(b=>b.id+' · '+new Date(b.at).toLocaleString()+' · '+b.roles.length+' roles / '+b.channels.length+' channels');return i.reply({embeds:[makeEmbed('Recent server backups',lines.join('\n')||'No backups yet.')],ephemeral:true});}
+ if(sub==='restore'){
+  const b=s.backups.find(x=>x.id===i.options.getString('id',true));
+  if(!b)return i.reply({content:'Backup ID not found.',ephemeral:true});
+  if(!i.guild.members.me?.permissions.has(P.ManageRoles)||!i.guild.members.me?.permissions.has(P.ManageChannels))return i.reply({content:'Chug needs Manage Roles and Manage Channels to restore missing structure.',ephemeral:true});
+  await i.deferReply({ephemeral:true});
+  const roleMap=new Map();
+  for(const r of b.roles){
+   let role=i.guild.roles.cache.find(x=>x.name===r.name);
+   if(!role){role=await i.guild.roles.create({name:r.name,color:r.color,hoist:r.hoist,mentionable:r.mentionable,permissions:BigInt(r.permissions),reason:'Restore Chug backup '+b.id}).catch(()=>null);}
+   if(role)roleMap.set(r.id,role.id);
+  }
+  const channels=[...b.channels].sort((a,z)=>(a.type===ChannelType.GuildCategory?-1:0)-(z.type===ChannelType.GuildCategory?-1:0));
+  let created=0,skipped=0;
+  for(const ch of channels){
+   const exists=i.guild.channels.cache.find(x=>x.name===ch.name&&x.type===ch.type);
+   if(exists){skipped++;continue;}
+   const parent=b.channels.find(x=>x.id===ch.parentId&&x.type===ChannelType.GuildCategory);
+   const parentNow=parent?i.guild.channels.cache.find(x=>x.name===parent.name&&x.type===ChannelType.GuildCategory):null;
+   const overwrites=(ch.overwrites||[]).map(o=>({id:roleMap.get(o.id)||o.id,type:o.type,allow:BigInt(o.allow),deny:BigInt(o.deny)}));
+   const options={name:ch.name,type:ch.type,permissionOverwrites:overwrites,reason:'Restore Chug backup '+b.id};
+   if(parentNow)options.parent=parentNow.id;
+   if(ch.topic)options.topic=ch.topic;
+   if(ch.nsfw)options.nsfw=true;
+   if(ch.slowmode)options.rateLimitPerUser=ch.slowmode;
+   const made=await i.guild.channels.create(options).catch(e=>{console.warn('[chug-security] channel restore failed:',ch.name,e?.message||e);return null;});
+   if(made)created++;else skipped++;
+  }
+  logEvent(i.guild.id,'Server backup restored','warning','Restored '+created+' missing channels; '+skipped+' existing or failed entries were skipped.',i.user.id,[{name:'Backup ID',value:b.id}]);
+  return i.editReply('Restore finished. Created '+created+' missing channels. '+skipped+' entries were already present or could not be restored. Existing channels and roles were not deleted or overwritten. Review role positions and permissions afterwards.');
+ }
  if(sub==='compare'){const [a,b]=s.backups.slice(-2).reverse();if(!a||!b)return i.reply({content:'Create at least two backups first.',ephemeral:true});const names=x=>new Set(x.map(y=>y.name));const added=[...names(a.roles)].filter(n=>!names(b.roles).has(n)),removed=[...names(b.roles)].filter(n=>!names(a.roles).has(n)),ca=[...names(a.channels)].filter(n=>!names(b.channels).has(n)),cr=[...names(b.channels)].filter(n=>!names(a.channels).has(n));return i.reply({embeds:[makeEmbed('Backup comparison','**Roles added:** '+(added.join(', ')||'None')+'\n**Roles missing:** '+(removed.join(', ')||'None')+'\n**Channels added:** '+(ca.join(', ')||'None')+'\n**Channels missing:** '+(cr.join(', ')||'None'))],ephemeral:true});}
  if(sub==='watchlist'){const action=i.options.getString('action'),u=i.options.getUser('user');if(action==='list')return i.reply({content:s.watchlist.map(x=>'<@'+x.userId+'> — '+clean(x.reason,160)).join('\n')||'Watchlist is empty.',ephemeral:true,allowedMentions:{parse:[]}});if(!u)return i.reply({content:'Choose a member.',ephemeral:true});if(action==='add'){s.watchlist=s.watchlist.filter(x=>x.userId!==u.id);s.watchlist.push({userId:u.id,reason:clean(i.options.getString('reason')||'No reason supplied',300),by:i.user.id,at:new Date().toISOString()});save();logEvent(i.guild.id,'Member added to watchlist','warning','A staff monitoring note was added.',i.user.id,[{name:'Member ID',value:u.id}]);return i.reply({content:'Added '+u.username+' to the private staff watchlist.',ephemeral:true});}s.watchlist=s.watchlist.filter(x=>x.userId!==u.id);save();return i.reply({content:'Removed '+u.username+' from the watchlist.',ephemeral:true});}
  if(sub==='member'){const u=i.options.getUser('user',true),m=await i.guild.members.fetch(u.id).catch(()=>null);if(!m)return i.reply({content:'Member is not in this server.',ephemeral:true});const x=memberSignals(m,s);return i.reply({embeds:[makeEmbed('Member context · '+u.username,'**Account age:** '+x.accountDays+' days\n**Server tenure:** '+x.joinedDays+' days\n**Recorded cases:** '+x.cases+'\n\n**Signals for staff review**\n'+(x.signals.join('\n')||'No basic risk signals detected.')+'\n\nSignals are context, not proof of misconduct or a verdict about trustworthiness.')],ephemeral:true});}
