@@ -197,16 +197,17 @@ async function renderSkullCard({user,skulls,xp,level,rank,progress,nextLevelXp,b
   const nextText=nextLevelXp===null?'MAX LEVEL':fmt(nextLevelXp)+' XP TO NEXT LEVEL';
   const svg=`<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#101113"/><stop offset="1" stop-color="#191B1F"/></linearGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#070809"/><stop offset="0.58" stop-color="#0B0D10"/><stop offset="1" stop-color="#13161B"/></linearGradient>
+    <radialGradient id="shade" cx="78%" cy="12%" r="78%"><stop offset="0" stop-color="#252B34" stop-opacity=".42"/><stop offset=".58" stop-color="#171B21" stop-opacity=".16"/><stop offset="1" stop-color="#090A0C" stop-opacity="0"/></radialGradient>
     <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#92979F"/><stop offset="1" stop-color="#F5F5F5"/></linearGradient>
     <clipPath id="avatarClip"><circle cx="166" cy="205" r="88"/></clipPath>
   </defs>
   <rect width="1200" height="520" rx="28" fill="url(#bg)"/>
+  <rect width="1200" height="520" rx="28" fill="url(#shade)"/>
   <rect x="2" y="2" width="1196" height="516" rx="26" fill="none" stroke="#30343A" stroke-width="2"/>
   <circle cx="166" cy="205" r="101" fill="#23262B" stroke="#92979F" stroke-opacity=".55" stroke-width="3"/>
   <image href="data:image/png;base64,${avatarData}" x="78" y="117" width="176" height="176" clip-path="url(#avatarClip)" preserveAspectRatio="xMidYMid slice"/>
   ${vectorText(safeName,166,344,24,'#F5F5F5','middle',0,'medium',260)}
-  ${vectorText('CHUG PROFILE',166,378,12,'#92979F','middle',1.5,'medium')}
   <path d="M320 54V466" stroke="#30343A" stroke-width="2"/>
   ${vectorText('CURRENT RANK',372,91,13,'#92979F','start',1.5,'medium')}
   ${vectorText(rank,372,148,36,'#F5F5F5','start',0,'bold',455)}
@@ -223,7 +224,7 @@ async function renderSkullCard({user,skulls,xp,level,rank,progress,nextLevelXp,b
   ${vectorText(fmt(bestMessage),630,405,30,'#F5F5F5','start',0,'bold',220)}
   ${vectorText('SERVER RANK',900,354,12,'#92979F','start',1.2,'medium')}
   ${vectorText(serverRank,900,405,28,'#F5F5F5','start',0,'bold',220)}
-  ${vectorText(booster?'SERVER BOOSTER  /  2X SKULLS':'CHUG INTELLIGENCE',1128,468,11,'#92979F','end',0.8,'medium',740)}
+  ${booster?vectorText('SERVER BOOSTER  /  2X SKULLS',1128,468,11,'#92979F','end',0.8,'medium',740):''}
   </svg>`;
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
