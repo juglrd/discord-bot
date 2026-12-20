@@ -41,6 +41,22 @@ Examples:
 - `'antispam on` / `/antispam`
 - `'help` / `/help`
 
+## Chug Security Centre
+
+Use `/chugsec` for the security suite:
+
+- `/chugsec scan` — scan risky role and channel permissions.
+- `/chugsec panic state:on|off` — emergency channel lockdown with saved permissions for restoration.
+- `/chugsec backup`, `/chugsec backups`, `/chugsec compare`, `/chugsec restore` — create, compare and restore server configuration snapshots. Restore only creates missing structure; it does not delete or overwrite existing channels and roles.
+- `/chugsec member` — review account age, server tenure and recorded case context. These are signals, not proof of misconduct.
+- `/chugsec case` and `/chugsec cases` — create and inspect staff case notes. Ban and kick actions from Discord audit logs are also captured.
+- `/chugsec watchlist` — private staff watchlist with join alerts.
+- `/chugsec report` — record a security incident.
+- `/chugsec propose-ban` and `/chugsec approve` — require a second staff member to approve a ban request.
+- `/chugsec staff-report` — review recorded staff case activity.
+
+New-account detection is alert-only. It does not automatically punish members. Security events also appear in the dashboard activity and audit log feed.
+
 ## Setup
 
 1. Create a Discord application and bot in the Discord Developer Portal.
