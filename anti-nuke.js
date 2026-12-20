@@ -5,7 +5,7 @@ import { AuditLogEvent, ChannelType, EmbedBuilder, PermissionsBitField, SlashCom
 const DATA_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH
   ? path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'anti-nuke.json')
   : './anti-nuke.json';
-const WINDOW_MS = 10_000;
+const MAIN_SETTINGS_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH ? path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'settings.json') : './settings.json';\nlet mainSettings = {};\ntry { mainSettings = JSON.parse(fs.readFileSync(MAIN_SETTINGS_FILE, 'utf8')); } catch {}\nconst WINDOW_MS = 10_000;
 const DEFAULT_THRESHOLDS = { ban: 5, kick: 5, channelDelete: 3, channelCreate: 5 };
 const DEFAULTS = { enabled: false, logChannelId: null, trustedUserIds: [], thresholds: DEFAULT_THRESHOLDS };
 let settings = {};
