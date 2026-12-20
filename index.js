@@ -2,12 +2,14 @@ import 'dotenv/config';
 import { configureAuditWebhook, sendAuditLog, installAdvancedAuditLogs } from './audit-logs.js';
 import fs from 'node:fs';
 import { Client, GatewayIntentBits, Partials, PermissionsBitField, SlashCommandBuilder, EmbedBuilder, AttachmentBuilder, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, userMention, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ThumbnailBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags } from 'discord.js';
-import sharp from 'sharp';\nimport { antiNukeCommand, handleAntiNukeCommand, installAntiNuke, setAntiNukeLogChannel } from './anti-nuke.js';
+import sharp from 'sharp';
+import { antiNukeCommand, handleAntiNukeCommand, installAntiNuke, setAntiNukeLogChannel } from './anti-nuke.js';
 import opentype from 'opentype.js';
 
 const STARTUP_LOG = './startup.log';
 function startupLog(...parts){
-  const line = '['+new Date().toISOString()+'] '+parts.map(x=>typeof x==='string'?x:JSON.stringify(x)).join(' ')+'\n';
+  const line = '['+new Date().toISOString()+'] '+parts.map(x=>typeof x==='string'?x:JSON.stringify(x)).join(' ')+'
+';
   console.log(line.trim());
   try { fs.appendFileSync(STARTUP_LOG,line); } catch {}
 }
@@ -72,18 +74,24 @@ function commandEmbed(title,description,color=UI.panel){ return new EmbedBuilder
 function serverEmbed(guild,title,description,color=UI.panel){ const e=commandEmbed(title,description,color); const icon=guild?.iconURL?.({size:256}); if(icon)e.setThumbnail(icon); return e; }
 function memberEmbed(member,title,description,color=UI.panel){ const e=commandEmbed(title,description,color); const icon=member?.displayAvatarURL?.({size:256})||member?.user?.displayAvatarURL?.({size:256}); if(icon)e.setThumbnail(icon); return e; }
 function warningEmbed(target,reason,moderator){
-  const safeReason=String(reason||'No reason provided').replace(/\r?\n/g,' ').replace(/`/g,'ˋ').slice(0,800);
+  const safeReason=String(reason||'No reason provided').replace(/\r?
+/g,' ').replace(/`/g,'ˋ').slice(0,800);
   return new EmbedBuilder()
     .setAuthor({name:target.user.username,iconURL:target.user.displayAvatarURL({size:128})})
     .setTitle('Warning')
     .setThumbnail(target.user.displayAvatarURL({size:256}))
     .setColor(0x2b2d31)
-    .setDescription('> You have successfully warned '+target+'\n> **Reason:** `'+safeReason+'`\n\nDuration: **Indefinite** | By: **'+moderator.username+'**')
+    .setDescription('> You have successfully warned '+target+'
+> **Reason:** `'+safeReason+'`
+
+Duration: **Indefinite** | By: **'+moderator.username+'**')
     .setTimestamp();
 }
 function strikeRecord(gid,uid){const c=getConfig(gid);if(!c.strikes[uid])c.strikes[uid]={items:[],history:[],appealThreadId:null};const r=c.strikes[uid];if(!Array.isArray(r.items))r.items=[];if(!Array.isArray(r.history))r.history=[];return r;}
 function cleanActiveStrikes(gid,uid){const r=strikeRecord(gid,uid),now=Date.now(),active=[];for(const s of r.items){if(new Date(s.expiresAt).getTime()>now)active.push(s);else if(!r.history.some(x=>x.id===s.id))r.history.push({...s,status:'expired',expiredAt:s.expiresAt});}r.items=active;saveData();return {record:r,active};}
-function strikeBoardEmbed(guild){const c=getConfig(guild.id),groups=[];for(const uid of Object.keys(c.strikes||{})){const state=cleanActiveStrikes(guild.id,uid);if(!state.active.length)continue;const lines=state.active.map((s,n)=>{const ts=Math.floor(new Date(s.createdAt).getTime()/1000);return '**#'+(n+1)+'** <t:'+ts+':d> — '+s.reason;}).join('\n');groups.push({uid,count:state.active.length,lines});}groups.sort((a,b)=>b.count-a.count||a.uid.localeCompare(b.uid));const fields=groups.slice(0,25).map(g=>({name:g.count+' active strike'+(g.count===1?'':'s')+' ⚠️',value:userMention(g.uid)+'\n'+g.lines.slice(0,1000)}));const embed=new EmbedBuilder().setTitle('☆ • Staff Strikeboard • ☆').setColor(0x2b2d31).setDescription(fields.length?'Members with active staff strikes:':'No active staff strikes.').addFields(fields);if(fields.length>=25)embed.setFooter({text:'Showing the first 25 members with active strikes.'});return embed;}
+function strikeBoardEmbed(guild){const c=getConfig(guild.id),groups=[];for(const uid of Object.keys(c.strikes||{})){const state=cleanActiveStrikes(guild.id,uid);if(!state.active.length)continue;const lines=state.active.map((s,n)=>{const ts=Math.floor(new Date(s.createdAt).getTime()/1000);return '**#'+(n+1)+'** <t:'+ts+':d> — '+s.reason;}).join('
+');groups.push({uid,count:state.active.length,lines});}groups.sort((a,b)=>b.count-a.count||a.uid.localeCompare(b.uid));const fields=groups.slice(0,25).map(g=>({name:g.count+' active strike'+(g.count===1?'':'s')+' ⚠️',value:userMention(g.uid)+'
+'+g.lines.slice(0,1000)}));const embed=new EmbedBuilder().setTitle('☆ • Staff Strikeboard • ☆').setColor(0x2b2d31).setDescription(fields.length?'Members with active staff strikes:':'No active staff strikes.').addFields(fields);if(fields.length>=25)embed.setFooter({text:'Showing the first 25 members with active strikes.'});return embed;}
 function strikeAppealRow(){return new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(STRIKE_APPEAL_PREFIX+'self').setLabel('Create Appeal Thread').setStyle(ButtonStyle.Primary));}
 async function updateStrikeBoard(guild){const c=getConfig(guild.id);if(!c.strikeChannelId||!c.strikeBoardMessageId)return;const ch=await guild.channels.fetch(c.strikeChannelId).catch(()=>null);const msg=ch?.isTextBased()?await ch.messages.fetch(c.strikeBoardMessageId).catch(()=>null):null;if(!msg)return;const hasActive=Object.keys(c.strikes||{}).some(uid=>strikeRecord(guild.id,uid).items.length);if(!hasActive){await msg.edit({embeds:[strikeBoardEmbed(guild)],components:[strikeAppealRow()],allowedMentions:{parse:[]}}).catch(()=>{});return;}await msg.edit({embeds:[strikeBoardEmbed(guild)],components:[strikeAppealRow()],allowedMentions:{users:Object.keys(c.strikes||{}).filter(uid=>strikeRecord(guild.id,uid).items.length)}}).catch(()=>{});}
 async function cleanupExpiredStrikes(){for(const guild of client.guilds.cache.values()){const c=getConfig(guild.id);let changed=false;for(const uid of Object.keys(c.strikes||{})){const before=strikeRecord(guild.id,uid).items.length;cleanActiveStrikes(guild.id,uid);const after=strikeRecord(guild.id,uid).items.length;if(after<before)changed=true;}if(changed)await updateStrikeBoard(guild).catch(()=>{});}saveData();}
@@ -147,7 +155,8 @@ function loadSkullCardFont(weight='regular'){
 }
 function vectorText(value,x,y,fontSize,fill,anchor='start',letterSpacing=0,weight='regular',maxWidth=Infinity){
   const font=loadSkullCardFont(weight);
-  const raw=String(value??'').normalize('NFC').replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').trim();
+  const raw=String(value??'').normalize('NFC').replace(/[\r
+\t]+/g,' ').replace(/\s+/g,' ').trim();
   const glyphs=Array.from(raw).map(char=>font.charToGlyph(char)).filter(glyph=>glyph&&glyph.index!==0);
   if(!glyphs.length)return '';
   let size=fontSize;
@@ -269,7 +278,12 @@ function skullboardEmbed(guild,viewerId){
     :'Your Position: **Unranked**';
   return new EmbedBuilder()
     .setTitle('Skull leaderboard')
-    .setDescription('**SERVER RANKINGS**\n'+lines.join('\n')+'\n\n━━━━━━━━━━━━━━━━━━━━\n'+posText)
+    .setDescription('**SERVER RANKINGS**
+'+lines.join('
+')+'
+
+━━━━━━━━━━━━━━━━━━━━
+'+posText)
     .setColor(UI.panel)
     ;
 }
@@ -280,39 +294,77 @@ async function interactionLog(interaction,name,result='used'){
 }
 function parseDuration(input){ const m=String(input||'').match(/^(\d+)(s|m|h|d)$/i); return m ? Number(m[1])*({s:1000,m:60000,h:3600000,d:86400000}[m[2].toLowerCase()]) : null; }
 function formatDuration(ms){ for(const [u,v] of [['d',86400000],['h',3600000],['m',60000],['s',1000]]) if(ms>=v)return `${Math.round(ms/v)}${u}`; return '0s'; }
-function helpText(){ return '**SUM commands**\n\n**Protection**\n`/config` • View server protection status\n`/nsfw` • Configure NSFW filtering\n`/gore` • Configure gore filtering\n`/antiinvite` • Configure invite protection\n`/antispam` • Configure spam protection\n`/privacyprotection` • Configure personal-information scanning\n`/channelmode` • Set channel detection mode\n`/setlogs` • Set the moderation log channel\n\n**Moderation**\n`/warn`, `/warnings`, `/clearwarnings`\n`/timeout`, `/kick`, `/ban`\n`/lock`, `/unlock`, `/slowmode`\n\n**Skulls & community**\n`/skulls`, `/skullboard`, `/addskulls`, `/removeskulls`\n`/rank`, `/blacklist`, `/strike`, `/paststrikes`'; }
+function helpText(){ return '**SUM commands**
+
+**Protection**
+`/config` • View server protection status
+`/nsfw` • Configure NSFW filtering
+`/gore` • Configure gore filtering
+`/antiinvite` • Configure invite protection
+`/antispam` • Configure spam protection
+`/privacyprotection` • Configure personal-information scanning
+`/channelmode` • Set channel detection mode
+`/setlogs` • Set the moderation log channel
+
+**Moderation**
+`/warn`, `/warnings`, `/clearwarnings`
+`/timeout`, `/kick`, `/ban`
+`/lock`, `/unlock`, `/slowmode`
+
+**Skulls & community**
+`/skulls`, `/skullboard`, `/addskulls`, `/removeskulls`
+`/rank`, `/blacklist`, `/strike`, `/paststrikes`'; }
 function configurePanel(guild,cfg,page='home'){
   const title='Server configuration';
-  const base=new EmbedBuilder().setColor(0x17191d).setTitle(title).setDescription('Manage Chug protection settings for **'+guild.name+'**.\nChanges save automatically.');
+  const base=new EmbedBuilder().setColor(0x17191d).setTitle(title).setDescription('Manage Chug protection settings for **'+guild.name+'**.
+Changes save automatically.');
   const button=(id,label,style=ButtonStyle.Secondary)=>new ButtonBuilder().setCustomId('cfg:'+id).setLabel(label).setStyle(style);
   if(page==='home'){
-    base.setDescription('Choose a section to configure.\n\n**Content filters**\nNSFW and graphic-content detection\n\n**Server protection**\nAnti-spam and invite blocking\n\n**Audit logs**\nChoose where Chug sends server activity logs.');
+    base.setDescription('Choose a section to configure.
+
+**Content filters**
+NSFW and graphic-content detection
+
+**Server protection**
+Anti-spam and invite blocking
+
+**Audit logs**
+Choose where Chug sends server activity logs.');
     return {embeds:[base],components:[
       new ActionRowBuilder().addComponents(button('page:filters','Content filters'),button('page:protection','Server protection')),
       new ActionRowBuilder().addComponents(button('page:logs','Audit logs'))
     ]};
   }
   if(page==='filters'){
-    base.setDescription('Toggle the content filters below.\n\n'+(cfg.nsfwFilter?'🟢':'⚫')+' **NSFW filter** · '+(cfg.nsfwFilter?'Enabled':'Disabled')+'\n'+(cfg.goreFilter?'🟢':'⚫')+' **Gore filter** · '+(cfg.goreFilter?'Enabled':'Disabled'));
+    base.setDescription('Toggle the content filters below.
+
+'+(cfg.nsfwFilter?'🟢':'⚫')+' **NSFW filter** · '+(cfg.nsfwFilter?'Enabled':'Disabled')+'
+'+(cfg.goreFilter?'🟢':'⚫')+' **Gore filter** · '+(cfg.goreFilter?'Enabled':'Disabled'));
     return {embeds:[base],components:[
       new ActionRowBuilder().addComponents(button('toggle:nsfwFilter','NSFW · '+(cfg.nsfwFilter?'ON':'OFF'),cfg.nsfwFilter?ButtonStyle.Success:ButtonStyle.Secondary),button('toggle:goreFilter','Gore · '+(cfg.goreFilter?'ON':'OFF'),cfg.goreFilter?ButtonStyle.Success:ButtonStyle.Secondary)),
       new ActionRowBuilder().addComponents(button('page:home','Back'))
     ]};
   }
   if(page==='protection'){
-    base.setDescription('Toggle automatic server protection.\n\n'+(cfg.antiSpam?'🟢':'⚫')+' **Anti-spam** · '+(cfg.antiSpam?'Enabled':'Disabled')+'\n'+(cfg.antiInvite?'🟢':'⚫')+' **Anti-invite** · '+(cfg.antiInvite?'Enabled':'Disabled'));
+    base.setDescription('Toggle automatic server protection.
+
+'+(cfg.antiSpam?'🟢':'⚫')+' **Anti-spam** · '+(cfg.antiSpam?'Enabled':'Disabled')+'
+'+(cfg.antiInvite?'🟢':'⚫')+' **Anti-invite** · '+(cfg.antiInvite?'Enabled':'Disabled'));
     return {embeds:[base],components:[
       new ActionRowBuilder().addComponents(button('toggle:antiSpam','Anti-spam · '+(cfg.antiSpam?'ON':'OFF'),cfg.antiSpam?ButtonStyle.Success:ButtonStyle.Secondary),button('toggle:antiInvite','Anti-invite · '+(cfg.antiInvite?'ON':'OFF'),cfg.antiInvite?ButtonStyle.Success:ButtonStyle.Secondary)),
       new ActionRowBuilder().addComponents(button('page:home','Back'))
     ]};
   }
-  base.setDescription('**Current log channel:** '+(cfg.auditChannelId?'<#'+cfg.auditChannelId+'>':'Not configured')+'\n\nSelect a text channel below. Chug needs **Manage Webhooks** in that channel to enable audit logs.');
+  base.setDescription('**Current log channel:** '+(cfg.auditChannelId?'<#'+cfg.auditChannelId+'>':'Not configured')+'
+
+Select a text channel below. Chug needs **Manage Webhooks** in that channel to enable audit logs.');
   return {embeds:[base],components:[
     new ActionRowBuilder().addComponents(new ChannelSelectMenuBuilder().setCustomId('cfg:logs-channel').setPlaceholder('Select an audit log channel').setChannelTypes(ChannelType.GuildText)),
     new ActionRowBuilder().addComponents(button('page:home','Back'))
   ]};
 }
-const slashCommands=[\n antiNukeCommand(),
+const slashCommands=[
+ antiNukeCommand(),
  new SlashCommandBuilder().setName('help').setDescription('Show moderation commands'),
  new SlashCommandBuilder().setName('ping').setDescription('Test the bot connection'),
  new SlashCommandBuilder().setName('nsfw').setDescription('Toggle NSFW filter').addStringOption(o=>o.setName('state').setDescription('on/off').setRequired(true).addChoices({name:'on',value:'on'},{name:'off',value:'off'})),
@@ -348,7 +400,8 @@ const slashCommands=[\n antiNukeCommand(),
 ].map(c=>c.toJSON());
 
 client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
-  try{await installAdvancedAuditLogs(client);}catch(e){console.error('[startup] audit log module failed:',e?.stack||e);}\n  try{installAntiNuke(client);}catch(e){console.error('[startup] anti-nuke module failed:',e?.stack||e);}
+  try{await installAdvancedAuditLogs(client);}catch(e){console.error('[startup] audit log module failed:',e?.stack||e);}
+  try{installAntiNuke(client);}catch(e){console.error('[startup] anti-nuke module failed:',e?.stack||e);}
   try{const {installModeration}=await import('./moderation-preload.js');installModeration(client);}catch(e){console.error('[startup] moderation module failed:',e?.stack||e);}
   try{const {installLinkSecurity}=await import('./link-security-preload.js');installLinkSecurity(client);}catch(e){console.error('[startup] link security module failed:',e?.stack||e);} await cleanupExpiredStrikes(); setInterval(()=>cleanupExpiredStrikes().catch(e=>console.error('Strike cleanup failed:',e?.message||e)),60000);try{await client.application.commands.set([]);console.log('Global slash commands cleared');for(const guild of client.guilds.cache.values()){try{const registered=await guild.commands.set(slashCommands);console.log(`Guild slash commands registered in ${guild.id}: ${registered.size}`);}catch(e){console.error(`Guild slash command registration failed in ${guild.id}:`,e?.message||e);}}}catch(e){console.error('Slash command registration failed:',e?.stack||e?.message||e);}});
 
@@ -616,15 +669,22 @@ Message edits/deletions, member joins/leaves, bans, role changes, channel change
       const lines=history.slice(0,15).map((s,n)=>{
         const ts=Math.floor(new Date(s.createdAt).getTime()/1000);
         const status=s.status==='removed'?'Removed':'Expired';
-        return '**'+(n+1)+'.** <t:'+ts+':d> • **'+status+'**\n> '+s.reason+'\n> Issued by <@'+s.moderatorId+'>';
+        return '**'+(n+1)+'.** <t:'+ts+':d> • **'+status+'**
+> '+s.reason+'
+> Issued by <@'+s.moderatorId+'>';
       });
-      return i.reply({embeds:[new EmbedBuilder().setTitle('Past strikes').setColor(UI.panel).setDescription('Strike history for '+target+'\n\n'+lines.join('\n\n')).setFooter({text:'Showing up to 15 past strikes'})],ephemeral:true,allowedMentions:{users:[]}}); 
+      return i.reply({embeds:[new EmbedBuilder().setTitle('Past strikes').setColor(UI.panel).setDescription('Strike history for '+target+'
+
+'+lines.join('
+
+')).setFooter({text:'Showing up to 15 past strikes'})],ephemeral:true,allowedMentions:{users:[]}}); 
     }
 
     if(i.commandName==='strike'){
       const target=i.options.getMember('user')||await i.guild.members.fetch(i.options.getUser('user',true).id).catch(()=>null);
       if(!target)return i.reply({content:'❌ That user is not currently in this server.',ephemeral:true});
-      const reason=String(i.options.getString('reason')||'No reason provided').replace(/\\r?\n/g,' ').replace(/@/g,'@\\u200b').slice(0,500);
+      const reason=String(i.options.getString('reason')||'No reason provided').replace(/\\r?
+/g,' ').replace(/@/g,'@\\u200b').slice(0,500);
       const state=cleanActiveStrikes(i.guild.id,target.id);
       const now=new Date();
       state.active.push({id:Date.now()+'-'+i.id,reason,moderatorId:i.user.id,createdAt:now.toISOString(),expiresAt:new Date(now.getTime()+STRIKE_DURATION_MS).toISOString()});
@@ -646,7 +706,9 @@ Message edits/deletions, member joins/leaves, bans, role changes, channel change
     if(i.commandName==='warnings'){
       const w=cfg.warnings[target.id]||[];
       return i.reply(w.length
-        ? '**Warnings for '+target+':**\n'+w.map((x,n)=>(n+1)+'. '+x.reason).join('\n')
+        ? '**Warnings for '+target+':**
+'+w.map((x,n)=>(n+1)+'. '+x.reason).join('
+')
         : '✅ '+target+' has no warnings.');
     }
 
