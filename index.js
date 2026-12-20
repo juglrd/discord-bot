@@ -320,9 +320,6 @@ async function renderSkullLeaderboardCard(guild,viewerId,page=0){
       }catch(error){console.warn('[skulltop] avatar fetch failed for',entry.uid,error?.message||error);}
     }
   }
-  const viewer=await client.users.fetch(viewerId).catch(()=>null);
-  let viewerAvatarLayer=null;
-  if(viewer){try{const response=await fetch(viewer.displayAvatarURL({extension:'png',size:128}));if(response.ok){const raw=Buffer.from(await response.arrayBuffer()),mask=Buffer.from('<svg width="76" height="76"><circle cx="38" cy="38" r="38" fill="white"/></svg>'),avatar=await sharp(raw).resize(76,76,{fit:'cover'}).composite([{input:mask,blend:'dest-in'}]).png().toBuffer();viewerAvatarLayer={input:avatar,left:1052,top:53};}}catch{}}
   const empty=rankings.length===0?vectorText(winsPage?'No farming wins have been recorded yet.':'No skulls have been earned yet.',600,460,25,'#92979F','middle',0,'medium',900):'';
   const heading=(winsPage?'MOST WINS IN ':'TOP 10 IN ')+guild.name.toUpperCase();
   const sub=winsPage?'SKULL FARMING WINS':'SKULL COUNT';
@@ -341,7 +338,7 @@ async function renderSkullLeaderboardCard(guild,viewerId,page=0){
     ${vectorText(footer,64,872,16,'#92979F','start',1.2,'medium',650)}
     ${vectorText(page===0?'PAGE 1 / 2':'PAGE 2 / 2',1136,872,16,'#92979F','end',1.2,'medium',300)}
   </svg>`;
-  const layers=[...avatarLayers,...(viewerAvatarLayer?[viewerAvatarLayer]:[])];
+  const layers=avatarLayers;
   return sharp(Buffer.from(svg)).composite(layers).png().toBuffer();
 }
 
