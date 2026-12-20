@@ -443,13 +443,15 @@ client.on('messageReactionRemove',async(reaction,user)=>{
 
 function activeConfessionMax(cfg){return Object.entries(cfg.confessionRecords||{}).reduce((max,[ref,record])=>/^\d+$/.test(ref)&&!record?.deleted?Math.max(max,Number(ref)):max,0);}
 function refreshConfessionCounter(cfg){cfg.confessionCount=activeConfessionMax(cfg);return cfg.confessionCount;}
+function logConfessionAction(record,action,moderatorId,reason=''){record.actions??=[];record.actions.push({action,moderatorId,reason:String(reason||'').slice(0,300),at:new Date().toISOString()});record.actions=record.actions.slice(-20);record.lastAction=action+' by <@'+moderatorId+'> at <t:'+Math.floor(Date.now()/1000)+':F>';}
 async function updateConfessionAudit(guild,cfg,record){
   if(!record?.auditChannelId||!record?.auditMessageId)return;
   const channel=await guild.channels.fetch(record.auditChannelId).catch(()=>null);
   const message=channel?.isTextBased()?await channel.messages.fetch(record.auditMessageId).catch(()=>null):null;
   if(!message)return;
   const status=record.status||'pending';
-  const details=[record.removalReason?'**Removal reason:** '+record.removalReason:null,record.lastAction?'**Last action:** '+record.lastAction:null,record.reports?.length?'**Reports:** '+record.reports.length+' report(s)\n'+record.reports.slice(-3).map(x=>'• '+String(x.reason||'No reason supplied').slice(0,180)+' — <@'+x.userId+'>').join('\n'):null].filter(Boolean).join('\n');
+  const actionLines=(record.actions||[]).slice(-5).map(x=>'• **'+x.action+'** by '+(x.moderatorId?'<@'+x.moderatorId+'>':'system')+' — <t:'+Math.floor(new Date(x.at).getTime()/1000)+':R>'+(x.reason?' · '+x.reason:'' )).join('\n');
+  const details=[record.removalReason?'**Removal reason:** '+record.removalReason:null,actionLines?'**Moderator actions:**\n'+actionLines:null,record.reports?.length?'**Reports:** '+record.reports.length+' report(s)\n'+record.reports.slice(-3).map(x=>'• '+String(x.reason||'No reason supplied').slice(0,180)+' — <@'+x.userId+'>').join('\n'):null].filter(Boolean).join('\n');
   const embed=new EmbedBuilder().setColor(status==='removed'?0xed4245:status==='reported'?0xe0a33a:status==='approved'?0x57a773:0x92979f).setTitle('Confession #'+record.reference+' submitted').setDescription((record.auditDescription||'')+'\n**Review status:** **'+status.toUpperCase()+'**'+(details?'\n\n'+details:'')).setTimestamp(new Date(record.createdAt||Date.now()));
   const row=new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('confess:mod:remove:'+record.reference).setLabel('Remove confession').setStyle(ButtonStyle.Danger).setDisabled(!!record.deleted),
@@ -466,7 +468,7 @@ async function removeConfession(guild,cfg,reference,moderatorId,reason){
   if(!message)return {ok:false,message:'I could not find the confession message. It may already have been deleted.'};
   const deleted=await message.delete().then(()=>true).catch(()=>false);
   if(!deleted)return {ok:false,message:'I could not delete that confession. Check Chug has Manage Messages.'};
-  record.deleted=true;record.status='removed';record.removalReason=String(reason||'No reason provided').slice(0,300);record.lastAction='Removed by <@'+moderatorId+'> at <t:'+Math.floor(Date.now()/1000)+':F>';
+  record.deleted=true;record.status='removed';record.removalReason=String(reason||'No reason provided').slice(0,300);logConfessionAction(record,'Removed',moderatorId,record.removalReason);
   delete cfg.confessionOwners?.[record.messageId];delete cfg.skullReactionAwards?.[record.messageId];
   refreshConfessionCounter(cfg);saveData();await updateConfessionAudit(guild,cfg,record);
   return {ok:true,message:'Confession #'+reference+' removed.'};
@@ -559,7 +561,7 @@ client.on('messageDelete',async message=>{
   const found=Object.entries(cfg.confessionRecords||{}).find(([,record])=>record.messageId===message.id&&!record.deleted);
   if(!found)return;
   const [reference,record]=found;
-  record.deleted=true;record.status='removed';record.removalReason='Message deleted outside Chug moderation controls.';record.lastAction='Deletion detected automatically';
+  record.deleted=true;record.status='removed';record.removalReason='Message deleted outside Chug moderation controls.';record.actions??=[];record.actions.push({action:'Deleted outside Chug',moderatorId:null,at:new Date().toISOString()});record.actions=record.actions.slice(-20);
   delete cfg.confessionOwners?.[message.id];delete cfg.skullReactionAwards?.[message.id];
   refreshConfessionCounter(cfg);saveData();await updateConfessionAudit(message.guild,cfg,record);
 });
@@ -636,7 +638,7 @@ client.on('interactionCreate',async i=>{
       if(action==='approve'){
         if(record.deleted)return i.reply({content:'A removed confession cannot be approved.',ephemeral:true});
         if(record.status==='approved')return i.reply({content:'Confession #'+reference+' is already approved.',ephemeral:true});
-        record.status='approved';record.approvedBy=i.user.id;record.approvedAt=new Date().toISOString();record.lastAction='Approved by <@'+i.user.id+'> at <t:'+Math.floor(Date.now()/1000)+':F>';
+        record.status='approved';record.approvedBy=i.user.id;record.approvedAt=new Date().toISOString();logConfessionAction(record,'Approved',i.user.id);
         saveData();await updateConfessionAudit(i.guild,cfg,record);
         return i.reply({content:'Confession #'+reference+' marked as approved.',ephemeral:true});
       }
@@ -655,7 +657,7 @@ client.on('interactionCreate',async i=>{
       if(!record)return i.reply({content:'That confession reference could not be found.',ephemeral:true});
       if(record.blacklisted||cfg.confessionBlacklist?.[record.userId])return i.reply({content:'This user is already blacklisted.',ephemeral:true});
       cfg.confessionBlacklist??={};cfg.confessionBlacklist[record.userId]=true;record.blacklisted=true;
-      record.lastAction='Submitter blacklisted by <@'+i.user.id+'> at <t:'+Math.floor(Date.now()/1000)+':F>';
+      logConfessionAction(record,'Submitter blacklisted',i.user.id);
       saveData();await updateConfessionAudit(i.guild,cfg,record);
       return i.reply({content:'The submitter of confession #'+reference+' has been blacklisted from submitting confessions.',ephemeral:true});
     }
@@ -799,8 +801,8 @@ client.on('interactionCreate',async i=>{
       if(sub==='blacklist'||sub==='unblacklist'){
         if(!await modOnly())return;
         const target=i.options.getUser('user',true);cfg.confessionBlacklist??={};
-        if(sub==='blacklist'){cfg.confessionBlacklist[target.id]=true;saveData();return i.reply({content:'Blocked '+target.tag+' from submitting confessions.',ephemeral:true});}
-        delete cfg.confessionBlacklist[target.id];saveData();return i.reply({content:'Unblocked '+target.tag+' from submitting confessions.',ephemeral:true});
+        if(sub==='blacklist'){cfg.confessionBlacklist[target.id]=true;for(const record of Object.values(cfg.confessionRecords||{}))if(record.userId===target.id){record.blacklisted=true;logConfessionAction(record,'Submitter blacklisted',i.user.id);}saveData();for(const record of Object.values(cfg.confessionRecords||{}))if(record.userId===target.id)await updateConfessionAudit(i.guild,cfg,record);return i.reply({content:'Blocked '+target.tag+' from submitting confessions.',ephemeral:true});}
+        delete cfg.confessionBlacklist[target.id];for(const record of Object.values(cfg.confessionRecords||{}))if(record.userId===target.id){record.blacklisted=false;logConfessionAction(record,'Submitter unblacklisted',i.user.id);}saveData();for(const record of Object.values(cfg.confessionRecords||{}))if(record.userId===target.id)await updateConfessionAudit(i.guild,cfg,record);return i.reply({content:'Unblocked '+target.tag+' from submitting confessions.',ephemeral:true});
       }
       if(sub==='remove'){
         if(!await modOnly())return;
