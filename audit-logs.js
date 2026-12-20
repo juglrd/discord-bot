@@ -87,6 +87,19 @@ async function findExecutor(guild, type, targetId) {
 function actorFields(actor) {
   return actor ? [field('Performed by', userLabel(actor.user), true), field('Reason', actor.reason || 'No reason recorded', true)] : [];
 }
+async function findMessageDeleteExecutor(guild, message) {
+  if (!message.author?.id) return null;
+  try {
+    const logs = await guild.fetchAuditLogs({ type: AuditLogEvent.MessageDelete, limit: 8 });
+    const now = Date.now();
+    const entry = [...logs.entries.values()].find(e =>
+      e.target?.id === message.author.id &&
+      (!e.extra?.channel?.id || e.extra.channel.id === message.channelId) &&
+      now - e.createdTimestamp < 12000
+    );
+    return entry ? { user: entry.executor, reason: entry.reason } : null;
+  } catch { return null; }
+}
 function channelLabel(channel) {
   return channel ? '<#' + channel.id + '> · ' + channel.name + ' (' + channel.id + ')' : 'Unknown';
 }
@@ -99,11 +112,13 @@ export async function installAdvancedAuditLogs(client) {
     try {
       if (message.partial) await message.fetch().catch(() => null);
       if (!message.guild || message.author?.bot) return;
+      const actor = await findMessageDeleteExecutor(message.guild, message);
       const attachments = [...(message.attachments?.values?.() || [])];
       const files = attachments.slice(0, 5).map(a => (a.name || 'Attachment') + (a.url ? ': ' + a.url : '')).join('\n') || 'None';
       await emit(message.guild, { title: 'Message deleted', color: C.danger, author: 'MESSAGE EVENT', description: 'A message was deleted.', fields: [
         field('Author', userLabel(message.author), true), field('Channel', channelLabel(message.channel), true),
-        field('Message ID', message.id, true), field('Message content', message.content || (attachments.length ? 'No text content.' : 'Content unavailable (not cached).')),
+        ...actorFields(actor), field('Message ID', message.id, true),
+        field('Message content', message.content || (attachments.length ? 'No text content.' : 'Content unavailable (not cached).')),
         field('Attachments', files)
       ]});
     } catch (e) { console.error('[audit] messageDelete:', e?.message || e); }
