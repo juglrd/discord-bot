@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { configureAuditWebhook, sendAuditLog, installAdvancedAuditLogs } from './audit-logs.js';
 import fs from 'node:fs';
-import { Client, GatewayIntentBits, Partials, PermissionsBitField, SlashCommandBuilder, EmbedBuilder, AttachmentBuilder, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, ModalBuilder, LabelBuilder, TextInputBuilder, TextInputStyle, FileUploadBuilder, userMention, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ThumbnailBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags } from 'discord.js';
+import { Client, GatewayIntentBits, Partials, PermissionsBitField, SlashCommandBuilder, EmbedBuilder, AttachmentBuilder, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, ChannelSelectMenuBuilder, ModalBuilder, LabelBuilder, TextInputBuilder, TextInputStyle, FileUploadBuilder, userMention, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ThumbnailBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags } from 'discord.js';
 import sharp from 'sharp';
 import { antiNukeCommand, handleAntiNukeCommand, installAntiNuke, setAntiNukeLogChannel } from './anti-nuke.js';
 import opentype from 'opentype.js';
@@ -107,7 +107,8 @@ function warningEmbed(target,reason,moderator){
 function strikeRecord(gid,uid){const c=getConfig(gid);if(!c.strikes[uid])c.strikes[uid]={items:[],history:[],appealThreadId:null};const r=c.strikes[uid];if(!Array.isArray(r.items))r.items=[];if(!Array.isArray(r.history))r.history=[];return r;}
 function cleanActiveStrikes(gid,uid){const r=strikeRecord(gid,uid),now=Date.now(),active=[];for(const s of r.items){if(new Date(s.expiresAt).getTime()>now)active.push(s);else if(!r.history.some(x=>x.id===s.id))r.history.push({...s,status:'expired',expiredAt:s.expiresAt});}r.items=active;saveData();return {record:r,active};}
 function strikeBoardEmbed(guild){const c=getConfig(guild.id),groups=[];for(const uid of Object.keys(c.strikes||{})){const state=cleanActiveStrikes(guild.id,uid);if(!state.active.length)continue;const lines=state.active.map((s,n)=>{const ts=Math.floor(new Date(s.createdAt).getTime()/1000);return '**#'+(n+1)+'** <t:'+ts+':d> — '+s.reason;}).join('\n');groups.push({uid,count:state.active.length,lines});}groups.sort((a,b)=>b.count-a.count||a.uid.localeCompare(b.uid));const fields=groups.slice(0,25).map(g=>({name:g.count+' active strike'+(g.count===1?'':'s')+' ⚠️',value:userMention(g.uid)+'\n'+g.lines.slice(0,1000)}));const embed=brandEmbed(commandEmbed('☆ • Staff Strikeboard • ☆',fields.length?'Members with active staff strikes:':'No active staff strikes.',UI.colors.warning).addFields(fields),(guild.name||'Server')+' • Chug Staff Strikeboard');if(fields.length>=25)embed.setFooter({text:'Showing the first 25 members with active strikes.'});return embed;}
-function strikeAppealRow(){return new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(STRIKE_APPEAL_PREFIX+'self').setLabel('Create Appeal Thread').setStyle(ButtonStyle.Primary));}
+function strikeAppealRow(){return new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(STRIKE_APPEAL_PREFIX+'self').setLabel('Appeal a strike').setStyle(ButtonStyle.Primary));}
+function strikeAppealSelect(active){const options=active.slice(-25).map((s,index)=>{const originalIndex=active.length-Math.min(active.length,25)+index;const date=new Date(s.createdAt);const dateLabel=Number.isNaN(date.getTime())?'Unknown date':date.toLocaleDateString('en-GB');return {label:('Strike #'+(originalIndex+1)+' · '+dateLabel).slice(0,100),description:String(s.reason||'No reason provided').replace(/\\s+/g,' ').slice(0,100),value:String(s.id).slice(0,100)};});return new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('strike_appeal_select').setPlaceholder('Choose the strike you want to appeal').addOptions(options));}
 async function updateStrikeBoard(guild){const c=getConfig(guild.id);if(!c.strikeChannelId||!c.strikeBoardMessageId)return;const ch=await guild.channels.fetch(c.strikeChannelId).catch(()=>null);const msg=ch?.isTextBased()?await ch.messages.fetch(c.strikeBoardMessageId).catch(()=>null):null;if(!msg)return;const hasActive=Object.keys(c.strikes||{}).some(uid=>strikeRecord(guild.id,uid).items.length);if(!hasActive){await msg.edit({embeds:[strikeBoardEmbed(guild)],components:[strikeAppealRow()],allowedMentions:{parse:[]}}).catch(()=>{});return;}await msg.edit({embeds:[strikeBoardEmbed(guild)],components:[strikeAppealRow()],allowedMentions:{users:Object.keys(c.strikes||{}).filter(uid=>strikeRecord(guild.id,uid).items.length)}}).catch(()=>{});}
 async function cleanupExpiredStrikes(){for(const guild of client.guilds.cache.values()){const c=getConfig(guild.id);let changed=false;for(const uid of Object.keys(c.strikes||{})){const before=strikeRecord(guild.id,uid).items.length;cleanActiveStrikes(guild.id,uid);const after=strikeRecord(guild.id,uid).items.length;if(after<before)changed=true;}if(changed)await updateStrikeBoard(guild).catch(()=>{});}saveData();}
 
@@ -839,19 +840,34 @@ client.on('interactionCreate',async i=>{
     if(i.isButton()&&i.customId.startsWith(STRIKE_APPEAL_PREFIX)){
       const userId=i.user.id;
       const state=cleanActiveStrikes(i.guild.id,userId);
-      if(!state.active.length)return i.reply({content:'❌ You do not have any active strikes to appeal.',ephemeral:true});
-      if(state.record.appealThreadId){
-        const existing=await i.guild.channels.fetch(state.record.appealThreadId).catch(()=>null);
-        if(existing)return i.reply({content:'An appeal thread already exists: <#'+existing.id+'>',ephemeral:true});
-        state.record.appealThreadId=null;
+      if(!state.active.length)return i.reply({content:'❌ You do not have any active staff strikes to appeal.',ephemeral:true});
+      const appealable=state.active.filter(s=>!s.appealThreadId);
+      if(!appealable.length){
+        const existing=state.active.map(s=>s.appealThreadId).filter(Boolean)[0];
+        return i.reply({content:existing?'You have already opened an appeal for your active strike(s). Check your existing appeal thread: <#'+existing+'>.':'There are no strikes available to appeal.',ephemeral:true});
       }
-      if(!i.channel?.isTextBased()||!i.channel.threads)return i.reply({content:'❌ Appeals must be created from a normal text-channel strikeboard.',ephemeral:true});
-      const thread=await i.channel.threads.create({name:'Strike appeal — '+i.user.username,autoArchiveDuration:1440,type:ChannelType.PrivateThread,invitable:false,reason:'Staff strike appeal'});
+      return i.reply({content:'Select the specific strike you want to appeal:',components:[strikeAppealSelect(state.active)],ephemeral:true});
+    }
+    if(i.isStringSelectMenu()&&i.customId==='strike_appeal_select'){
+      const userId=i.user.id;
+      const state=cleanActiveStrikes(i.guild.id,userId);
+      const strikeId=i.values[0];
+      const strike=state.active.find(s=>s.id===strikeId);
+      if(!strike)return i.reply({content:'❌ That strike is no longer active. Reopen the appeal menu and choose an active strike.',ephemeral:true});
+      if(strike.appealThreadId){
+        const existing=await i.guild.channels.fetch(strike.appealThreadId).catch(()=>null);
+        if(existing)return i.reply({content:'You already have an appeal thread for this strike: <#'+existing.id+'>',ephemeral:true});
+        strike.appealThreadId=null;
+      }
+      if(!i.channel?.isTextBased()||!i.channel.threads)return i.reply({content:'❌ Appeals must be created from the strikeboard text channel.',ephemeral:true});
+      const number=state.active.findIndex(s=>s.id===strike.id)+1;
+      const thread=await i.channel.threads.create({name:('Strike appeal · '+i.user.username+' · #'+number).slice(0,100),autoArchiveDuration:1440,type:ChannelType.PrivateThread,invitable:false,reason:'Staff strike appeal'});
       await thread.members.add(userId);
-      await thread.send({content:'<@'+userId+'> Please explain why you believe your strike was given falsely. This appeal is private; only you and staff with **Manage Threads** can view it.'});
-      state.record.appealThreadId=thread.id;
+      await thread.send({content:'<@'+userId+'> opened an appeal for **Strike #'+number+'**.\n**Reason given:** '+String(strike.reason||'No reason provided').slice(0,900)+'\n\nPlease explain why you believe this strike should be reviewed. This is a private appeal thread; the appellant and staff with **Manage Threads** can access it.',allowedMentions:{users:[userId]}});
+      strike.appealThreadId=thread.id;
+      strike.appealOpenedAt=new Date().toISOString();
       saveData();
-      return i.reply({content:'✅ Private appeal thread created: <#'+thread.id+'>',ephemeral:true});
+      return i.reply({content:'✅ Private appeal thread created for **Strike #'+number+'**: <#'+thread.id+'>',ephemeral:true});
     }
     if(!i.isChatInputCommand())return;
     if(i.commandName==='nuke')return handleAntiNukeCommand(i);
