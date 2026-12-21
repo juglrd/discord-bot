@@ -31,7 +31,7 @@ console.log('[startup] Discord client constructed');
 const DATA_FILE = process.env.RAILWAY_VOLUME_MOUNT_PATH
   ? (process.env.RAILWAY_VOLUME_MOUNT_PATH.endsWith('/') ? process.env.RAILWAY_VOLUME_MOUNT_PATH.slice(0,-1) : process.env.RAILWAY_VOLUME_MOUNT_PATH) + '/settings.json'
   : './settings.json';
-const DEFAULTS = { nsfwFilter: true, goreFilter: true, auditChannelId: null, auditWebhook: null, antiInvite: true, antiSpam: true, warns: {}, strikes: {}, strikeChannelId: null, strikeBoardMessageId: null, commandBlacklist: {}, skullLeaderSince: null, confessionChannelId: null, confessionFilteredWords: [] };
+const DEFAULTS = { nsfwFilter: true, goreFilter: true, auditChannelId: null, auditWebhook: null, antiInvite: true, antiSpam: true, warns: {}, strikes: {}, strikeChannelId: null, strikeBoardMessageId: null, strikeAppealChannelId: null, commandBlacklist: {}, skullLeaderSince: null, confessionChannelId: null, confessionFilteredWords: [] };
 const STRIKE_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 const STRIKE_APPEAL_PREFIX = 'strike_appeal:';
 
@@ -110,6 +110,30 @@ function strikeBoardEmbed(guild){const c=getConfig(guild.id),groups=[];for(const
 function strikeAppealRow(){return new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(STRIKE_APPEAL_PREFIX+'self').setLabel('Appeal Thread').setStyle(ButtonStyle.Primary));}
 function strikeAppealSelect(active){const options=active.slice(-25).map((s,index)=>{const originalIndex=active.length-Math.min(active.length,25)+index;const date=new Date(s.createdAt);const dateLabel=Number.isNaN(date.getTime())?'Unknown date':date.toLocaleDateString('en-GB');return {label:('Strike #'+(originalIndex+1)+' · '+dateLabel).slice(0,100),description:String(s.reason||'No reason provided').replace(/\s+/g,' ').slice(0,100),value:String(s.id).slice(0,100)};});return new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('strike_appeal_select').setPlaceholder('Choose the strike you want to appeal').addOptions(options));}
 async function updateStrikeBoard(guild){const c=getConfig(guild.id);if(!c.strikeChannelId)return false;const ch=await guild.channels.fetch(c.strikeChannelId).catch(error=>{console.error('[strikes] Could not fetch strikeboard channel:',error?.message||error);return null;});if(!ch?.isTextBased()||!ch.messages){console.error('[strikes] Configured strikeboard channel unavailable in '+guild.id);return false;}const payload={embeds:[strikeBoardEmbed(guild)],components:[strikeAppealRow()],allowedMentions:{parse:[]}};let msg=c.strikeBoardMessageId?await ch.messages.fetch(c.strikeBoardMessageId).catch(()=>null):null;try{if(msg){await msg.edit(payload);return true;}msg=await ch.send(payload);c.strikeBoardMessageId=msg.id;saveData();console.log('[strikes] Recreated strikeboard '+msg.id+' in '+guild.id);return true;}catch(error){console.error('[strikes] Failed to update strikeboard in '+guild.id+':',error?.stack||error);return false;}}
+async function getStrikeAppealChannel(guild,appellant){
+  const cfg=getConfig(guild.id);
+  let channel=cfg.strikeAppealChannelId?await guild.channels.fetch(cfg.strikeAppealChannelId).catch(()=>null):null;
+  if(!channel){
+    const adminRoles=guild.roles.cache.filter(role=>role.id!==guild.id&&role.permissions.has(PermissionsBitField.Flags.Administrator));
+    const permissionOverwrites=[
+      {id:guild.id,deny:[PermissionsBitField.Flags.ViewChannel]},
+      ...adminRoles.map(role=>({id:role.id,allow:[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.ReadMessageHistory,PermissionsBitField.Flags.ManageThreads,PermissionsBitField.Flags.CreatePrivateThreads,PermissionsBitField.Flags.SendMessagesInThreads]})),
+      {id:client.user.id,allow:[PermissionsBitField.Flags.ViewChannel,PermissionsBitField.Flags.SendMessages,PermissionsBitField.Flags.ReadMessageHistory,PermissionsBitField.Flags.ManageThreads,PermissionsBitField.Flags.CreatePrivateThreads,PermissionsBitField.Flags.SendMessagesInThreads]}
+    ];
+    channel=await guild.channels.create({name:'staff-appeals',type:ChannelType.GuildText,topic:'Private staff strike appeals. Visible to administrators and the member invited to each appeal.',permissionOverwrites,reason:'Private staff strike appeal area'});
+    cfg.strikeAppealChannelId=channel.id;
+    saveData();
+  }
+  const isAdmin=appellant.permissions.has(PermissionsBitField.Flags.Administrator);
+  await channel.permissionOverwrites.edit(appellant.id,{
+    ViewChannel:true,
+    SendMessages:true,
+    ReadMessageHistory:true,
+    SendMessagesInThreads:true,
+    ManageThreads:isAdmin
+  },{reason:'Grant access to this member\'s staff strike appeal'});
+  return channel;
+}
 async function cleanupExpiredStrikes(){for(const guild of client.guilds.cache.values()){const c=getConfig(guild.id);let changed=false;for(const uid of Object.keys(c.strikes||{})){const before=strikeRecord(guild.id,uid).items.length;cleanActiveStrikes(guild.id,uid);const after=strikeRecord(guild.id,uid).items.length;if(after<before)changed=true;}if(changed)await updateStrikeBoard(guild).catch(()=>{});}saveData();}
 
 function isSkullReaction(reaction){const name=reaction.emoji?.name;return name==='💀'||String(name||'').toLowerCase()==='skull';}
@@ -854,15 +878,13 @@ client.on('interactionCreate',async i=>{
         if(existing)return i.reply({content:'You already have an appeal thread for this strike: <#'+existing.id+'>',ephemeral:true});
         strike.appealThreadId=null;
       }
-      if(!i.channel?.isTextBased()||!i.channel.threads)return i.reply({content:'❌ Appeals must be created from the strikeboard text channel.',ephemeral:true});
       const number=state.active.findIndex(s=>s.id===strike.id)+1;
-      const botPermissions=i.guild.members.me?.permissionsIn(i.channel);
-      if(!botPermissions?.has(PermissionsBitField.Flags.CreatePrivateThreads)||!botPermissions?.has(PermissionsBitField.Flags.ManageThreads)||!botPermissions?.has(PermissionsBitField.Flags.SendMessagesInThreads))return i.reply({content:'❌ Chug needs Create Private Threads, Manage Threads and Send Messages in Threads in the strikeboard channel.',ephemeral:true});
-      const thread=await i.channel.threads.create({name:('Strike appeal · '+i.user.username+' · #'+number).slice(0,100),autoArchiveDuration:1440,type:ChannelType.PrivateThread,invitable:false,reason:'Staff strike appeal'});
+      const appealChannel=await getStrikeAppealChannel(i.guild,i.member);
+      const botPermissions=i.guild.members.me?.permissionsIn(appealChannel);
+      if(!botPermissions?.has(PermissionsBitField.Flags.CreatePrivateThreads)||!botPermissions?.has(PermissionsBitField.Flags.ManageThreads)||!botPermissions?.has(PermissionsBitField.Flags.SendMessagesInThreads))return i.reply({content:'❌ Chug needs Create Private Threads, Manage Threads and Send Messages in Threads in the private appeals channel.',ephemeral:true});
+      const thread=await appealChannel.threads.create({name:('appeal-'+i.user.username+'-'+number).slice(0,100),autoArchiveDuration:1440,type:ChannelType.PrivateThread,invitable:false,reason:'Staff strike appeal'});
       await thread.members.add(userId);
-      const admins=i.guild.members.cache.filter(m=>m.permissions.has(PermissionsBitField.Flags.Administrator)&&m.id!==userId);
-      for(const admin of admins.values())await thread.members.add(admin.id).catch(error=>console.warn('[strikes] Could not invite admin '+admin.id+':',error?.message||error));
-      const appealEmbed=new EmbedBuilder().setColor(0x25242a).setAuthor({name:'STAFF MANAGEMENT / APPEAL'}).setTitle('Strike appeal · #'+number).setDescription('<@'+userId+'> has opened an appeal and requested a review of this strike.').addFields({name:'MEMBER',value:'<@'+userId+'>',inline:true},{name:'ISSUED',value:'<t:'+Math.floor(new Date(strike.createdAt).getTime()/1000)+':D>',inline:true},{name:'REASON RECORDED',value:String(strike.reason||'No reason provided').slice(0,1024)}).setTimestamp();
+      const appealEmbed=new EmbedBuilder().setColor(0x25242a).setAuthor({name:'STAFF MANAGEMENT / APPEAL'}).setTitle('Strike appeal · #'+number).setDescription('<@'+userId+'> has opened an appeal and requested a review of this strike.\n\nPlease explain why you believe this strike should be reviewed. An administrator will respond here.').addFields({name:'MEMBER',value:'<@'+userId+'>',inline:true},{name:'ISSUED',value:'<t:'+Math.floor(new Date(strike.createdAt).getTime()/1000)+':D>',inline:true},{name:'REASON RECORDED',value:String(strike.reason||'No reason provided').slice(0,1024)}).setTimestamp();
       await thread.send({embeds:[appealEmbed],allowedMentions:{users:[userId]}});
       strike.appealThreadId=thread.id;
       strike.appealOpenedAt=new Date().toISOString();
