@@ -457,6 +457,7 @@ const slashCommands=[
  new SlashCommandBuilder().setName('why').setDescription('Explain recent moderation detections').addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
  new SlashCommandBuilder().setName('strike').setDescription('Give a 30-day staff strike').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild).addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason').setRequired(true)),
  new SlashCommandBuilder().setName('ssetup').setDescription('Set up the strike system in this channel').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild),
+ new SlashCommandBuilder().setName('sreset').setDescription('Refresh the existing staff strikeboard message').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild),
  new SlashCommandBuilder().setName('unstrike').setDescription('Remove an active strike').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild).addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addIntegerOption(o=>o.setName('number').setDescription('Strike number').setMinValue(1).setRequired(true)),
  new SlashCommandBuilder().setName('oldstrikes').setDescription('View a member\'s past strikes').setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild).addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)),
  new SlashCommandBuilder().setName('skulls').setDescription('Show skull count').addUserOption(o=>o.setName('user').setDescription('User to check').setRequired(false)),
@@ -1062,7 +1063,7 @@ if(i.commandName==='giveskulls'){
     if(moderationCommands.includes(i.commandName)&&!canBan(i.member))
       return i.reply({embeds:[serverEmbed(i.guild,'🔒 Permission denied','You need **Ban Members** to use moderation commands.',0xed4245)],ephemeral:true});
 
-    if(['ssetup','unstrike','oldstrikes'].includes(i.commandName)&&!canManageServer(i.member))return i.reply({content:'❌ You need **Manage Server** to use this command.',ephemeral:true});
+    if(['ssetup','sreset','unstrike','oldstrikes'].includes(i.commandName)&&!canManageServer(i.member))return i.reply({content:'❌ You need **Manage Server** to use this command.',ephemeral:true});
 
     if(i.commandName==='strike'&&!canManageServer(i.member))
       return i.reply({embeds:[serverEmbed(i.guild,'🔒 Permission denied','You need **Manage Server** to use this command.',0xed4245)],ephemeral:true});
@@ -1097,6 +1098,12 @@ if(i.commandName==='giveskulls'){
 
     if(['warn','warns','clearwarns','timeout','kick','ban'].includes(i.commandName)&&!target)
       return i.reply({embeds:[serverEmbed(i.guild,'❌ Missing member','That user is not currently in this server.',0xed4245)],ephemeral:true});
+
+    if(i.commandName==='sreset'){
+      const boardUpdated=await updateStrikeBoard(i.guild);
+      if(!boardUpdated)return i.reply({content:'⚠️ I could not refresh the saved strikeboard message. Check that the original message still exists and that I can view and edit it. No new message was sent.',ephemeral:true});
+      return i.reply({content:'✅ Refreshed the existing strikeboard message from the current strike records. No strikes were removed.',ephemeral:true});
+    }
 
     if(i.commandName==='ssetup'){
       if(!i.channel?.isTextBased()||!i.channel.threads)return i.reply({content:'❌ Use this command in a normal text channel.',ephemeral:true});
