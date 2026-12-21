@@ -109,7 +109,7 @@ function cleanActiveStrikes(gid,uid){const r=strikeRecord(gid,uid),now=Date.now(
 function strikeBoardEmbed(guild){const c=getConfig(guild.id),groups=[];for(const uid of Object.keys(c.strikes||{})){const state=cleanActiveStrikes(guild.id,uid);if(!state.active.length)continue;const member=guild.members.cache.get(uid);const lines=state.active.map((s,n)=>'**Strike '+(n+1)+'** · <t:'+Math.floor(new Date(s.createdAt).getTime()/1000)+':d>\n'+String(s.reason||'No reason provided').slice(0,220)).join('\n\n');groups.push({uid,count:state.active.length,name:member?.displayName||member?.user?.username||'Member',lines});}groups.sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name));const fields=groups.slice(0,20).map(g=>({name:g.name+' · '+g.count+' active strike'+(g.count===1?'':'s'),value:'<@'+g.uid+'>\n'+g.lines.slice(0,950)}));const total=groups.reduce((sum,g)=>sum+g.count,0);return new EmbedBuilder().setColor(0x25242a).setTitle('Staff strikeboard').setDescription(fields.length?'A live record of active staff strikes. Each entry includes its reason and issue date.':'**No active staff strikes**\n\nThe staff record is currently clear.').addFields(...fields);}
 function strikeAppealRow(){return new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(STRIKE_APPEAL_PREFIX+'self').setLabel('Appeal Thread').setStyle(ButtonStyle.Primary));}
 function strikeAppealSelect(active){const options=active.slice(-25).map((s,index)=>{const originalIndex=active.length-Math.min(active.length,25)+index;const date=new Date(s.createdAt);const dateLabel=Number.isNaN(date.getTime())?'Unknown date':date.toLocaleDateString('en-GB');return {label:('Strike #'+(originalIndex+1)+' · '+dateLabel).slice(0,100),description:String(s.reason||'No reason provided').replace(/\s+/g,' ').slice(0,100),value:String(s.id).slice(0,100)};});return new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('strike_appeal_select').setPlaceholder('Choose the strike you want to appeal').addOptions(options));}
-async function updateStrikeBoard(guild){const c=getConfig(guild.id);if(!c.strikeChannelId)return false;const ch=await guild.channels.fetch(c.strikeChannelId).catch(error=>{console.error('[strikes] Could not fetch strikeboard channel:',error?.message||error);return null;});if(!ch?.isTextBased()||!ch.messages){console.error('[strikes] Configured strikeboard channel unavailable in '+guild.id);return false;}const payload={embeds:[strikeBoardEmbed(guild)],components:[strikeAppealRow()],allowedMentions:{parse:[]}};let msg=c.strikeBoardMessageId?await ch.messages.fetch(c.strikeBoardMessageId).catch(()=>null):null;try{if(msg){await msg.edit(payload);return true;}msg=await ch.send(payload);c.strikeBoardMessageId=msg.id;saveData();console.log('[strikes] Recreated strikeboard '+msg.id+' in '+guild.id);return true;}catch(error){console.error('[strikes] Failed to update strikeboard in '+guild.id+':',error?.stack||error);return false;}}
+async function updateStrikeBoard(guild){const c=getConfig(guild.id);if(!c.strikeChannelId||!c.strikeBoardMessageId)return false;const ch=await guild.channels.fetch(c.strikeChannelId).catch(error=>{console.error('[strikes] Could not fetch strikeboard channel:',error?.message||error);return null;});if(!ch?.isTextBased()||!ch.messages){console.error('[strikes] Configured strikeboard channel unavailable in '+guild.id);return false;}const payload={embeds:[strikeBoardEmbed(guild)],components:[strikeAppealRow()],allowedMentions:{parse:[]}};const msg=await ch.messages.fetch(c.strikeBoardMessageId).catch(error=>{console.error('[strikes] Saved strikeboard message '+c.strikeBoardMessageId+' could not be fetched; refusing to send a replacement:',error?.message||error);return null;});if(!msg)return false;try{await msg.edit(payload);return true;}catch(error){console.error('[strikes] Failed to edit strikeboard in '+guild.id+':',error?.stack||error);return false;}}
 async function getStrikeAppealChannel(guild,appellant){
   const cfg=getConfig(guild.id);
   let channel=cfg.strikeAppealChannelId?await guild.channels.fetch(cfg.strikeAppealChannelId).catch(()=>null):null;
@@ -1100,19 +1100,22 @@ if(i.commandName==='giveskulls'){
 
     if(i.commandName==='ssetup'){
       if(!i.channel?.isTextBased()||!i.channel.threads)return i.reply({content:'❌ Use this command in a normal text channel.',ephemeral:true});
-      cfg.strikeChannelId=i.channel.id;
       let board=null;
-      if(cfg.strikeBoardMessageId){
-        board=await i.channel.messages.fetch(cfg.strikeBoardMessageId).catch(()=>null);
+      if(cfg.strikeBoardMessageId&&cfg.strikeChannelId){
+        const existingChannel=await i.guild.channels.fetch(cfg.strikeChannelId).catch(()=>null);
+        if(existingChannel?.isTextBased()&&existingChannel.messages)board=await existingChannel.messages.fetch(cfg.strikeBoardMessageId).catch(()=>null);
       }
       if(board){
         await board.edit({embeds:[strikeBoardEmbed(i.guild)],components:[strikeAppealRow()],allowedMentions:{parse:[]}});
+      }else if(cfg.strikeBoardMessageId){
+        return i.reply({content:'❌ I could not find the saved strikeboard message, so I did not send a replacement. Please restore the original message or clear the saved board configuration before setting up a new board.',ephemeral:true});
       }else{
         board=await i.channel.send({embeds:[strikeBoardEmbed(i.guild)],components:[strikeAppealRow()],allowedMentions:{parse:[]}});
         cfg.strikeBoardMessageId=board.id;
+        cfg.strikeChannelId=i.channel.id;
       }
       saveData();
-      return i.reply({content:'✅ Staff strike system set up. The strikeboard has been created/updated above.',ephemeral:true});
+      return i.reply({content:'✅ Staff strikeboard updated in its existing message.',ephemeral:true});
     }
 
     if(i.commandName==='unstrike'){
