@@ -547,9 +547,10 @@ async function setupReactionRoles(){
     ];
     const resolved=groups.map(g=>({...g,items:g.items.map(([en,rn])=>{const emoji=findEmoji(en),role=findRole(rn);if(!emoji)throw new Error('Missing custom emoji: '+en);if(!role)throw new Error('Missing role: '+rn);return {emojiName:en,roleName:rn,emojiId:emoji.id,roleId:role.id,emoji,tag:emoji.toString()};})}));
     const cfg=getConfig(guildId);cfg.reactionRoleMessages??={};globalThis.__chugReactionRoleMap??=new Map();
+    const forceFresh=cfg.reactionRoleFreshVersion!==1;
     for(const g of resolved){
       const saved=cfg.reactionRoleMessages[g.key]?.messageId;
-      let msg=saved?await channel.messages.fetch(saved).catch(()=>null):null;
+      let msg=!forceFresh&&saved?await channel.messages.fetch(saved).catch(()=>null):null;
       const embed=new EmbedBuilder().setColor(0x181818).setDescription(g.items.map(x=>x.tag+'  <@&'+x.roleId+'>').join('\n'));
       if(!msg){msg=await channel.send({embeds:[embed],allowedMentions:{parse:[]}});console.log('[reaction-roles] Posted '+g.key+' embed '+msg.id);}
       else{await msg.edit({content:'',embeds:[embed],components:[],allowedMentions:{parse:[]}});console.log('[reaction-roles] Updated '+g.key+' embed '+msg.id);}
@@ -557,6 +558,7 @@ async function setupReactionRoles(){
       globalThis.__chugReactionRoleMap.set(msg.id,{guildId,roleMap:new Map(g.items.map(x=>[x.emojiId,x.roleId]))});
       for(const x of g.items)await msg.react(x.emoji);
     }
+    cfg.reactionRoleFreshVersion=1;saveData();
     const keep=new Set(Object.values(cfg.reactionRoleMessages).map(x=>x?.messageId).filter(Boolean));
     const recent=await channel.messages.fetch({limit:100});
     for(const candidate of recent.values()){
