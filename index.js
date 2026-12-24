@@ -526,9 +526,11 @@ client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
   try{await installAdvancedAuditLogs(client);}catch(e){console.error('[startup] audit log module failed:',e?.stack||e);}
   try{installAntiNuke(client);}catch(e){console.error('[startup] anti-nuke module failed:',e?.stack||e);}
   try{const {installModeration}=await import('./moderation-preload.js');installModeration(client);}catch(e){console.error('[startup] moderation module failed:',e?.stack||e);}
-  try{const {installLinkSecurity}=await import('./link-security-preload.js');installLinkSecurity(client);}catch(e){console.error('[startup] link security module failed:',e?.stack||e);} await cleanupExpiredStrikes();for(const guild of client.guilds.cache.values())for(const b of Object.values(getConfig(guild.id).skullBattles||{}))if(b.status==='active')scheduleSkullBattle(guild,b.id); setInterval(()=>cleanupExpiredStrikes().catch(e=>console.error('Strike cleanup failed:',e?.message||e)),60000);try{await client.application.commands.set([]);console.log('Global slash commands cleared');for(const guild of client.guilds.cache.values()){try{const registered=await guild.commands.set(slashCommands);console.log(`Guild slash commands registered in ${guild.id}: ${registered.size}`);}catch(e){console.error(`Guild slash command registration failed in ${guild.id}:`,e?.message||e);}}}catch(e){console.error('Slash command registration failed:',e?.stack||e?.message||e);}});
+  try{const {installLinkSecurity}=await import('./link-security-preload.js');installLinkSecurity(client);}catch(e){console.error('[startup] link security module failed:',e?.stack||e);} await cleanupExpiredStrikes();for(const guild of client.guilds.cache.values())for(const b of Object.values(getConfig(guild.id).skullBattles||{}))if(b.status==='active')scheduleSkullBattle(guild,b.id); setInterval(()=>cleanupExpiredStrikes().catch(e=>console.error('Strike cleanup failed:',e?.message||e)),60000);try{await client.application.commands.set([]);console.log('Global slash commands cleared');for(const guild of client.guilds.cache.values()){try{const registered=await guild.commands.set(slashCommands);console.log(`Guild slash commands registered in ${guild.id}: ${registered.size}`);}catch(e){console.error(`Guild slash command registration failed in ${guild.id}:`,e?.message||e);}}}catch(e){console.error('Slash command registration failed:',e?.stack||e?.message||e);} await setupReactionRoles(); });
 
-  client.once('ready',async()=>{
+
+
+async function setupReactionRoles(){
   try{
     const guildId='1501550544966127759',channelId='1520533791536582869';
     const guild=await client.guilds.fetch(guildId),channel=await client.channels.fetch(channelId);
@@ -536,9 +538,9 @@ client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
     await guild.roles.fetch();await guild.emojis.fetch();
     const norm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
     const findRole=n=>guild.roles.cache.find(r=>norm(r.name)===norm(n));
-    const findEmoji=n=>{const key=norm(n),base=key.replace(/\d+$/,'');return guild.emojis.cache.find(e=>String(e.name).toLowerCase()===String(n).toLowerCase())||guild.emojis.cache.find(e=>norm(e.name)===key)||guild.emojis.cache.find(e=>norm(e.name)===base)||guild.emojis.cache.find(e=>norm(e.name).startsWith(base));};
+    const findEmoji=n=>guild.emojis.cache.find(e=>String(e.name).toLowerCase()===String(n).toLowerCase());
     const groups=[
-      {key:'colours',items:[['redstar','red'],['orangestar','orange'],['yellowstar','yellow'],['greenstar~1','green'],['bluerstar','blue'],['bluestar','cyan'],['purplestar','purple'],['pinkstar','pink'],['whitestar','white']]},
+      {key:'colours',items:[['redstar','red'],['orangestar','orange'],['yellowstar','yellow'],['greenstargreen','green'],['bluerstar','blue'],['bluestar','cyan'],['purplestar','purple'],['pinkstar','pink'],['whitestar','white']]},
       {key:'notifications',items:[['event','games'],['revive','chat revive'],['gws','gws'],['news','news']]}
     ];
     const resolved=groups.map(g=>({...g,items:g.items.map(([en,rn])=>{const emoji=findEmoji(en),role=findRole(rn);if(!emoji)throw new Error('Missing custom emoji: '+en);if(!role)throw new Error('Missing role: '+rn);return {emojiName:en,roleName:rn,emojiId:emoji.id,roleId:role.id,emoji,tag:emoji.toString()};})}));
@@ -553,7 +555,17 @@ client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
       for(const x of g.items)await msg.react(x.emoji);
     }
   }catch(error){console.error('[reaction-roles] Setup failed:',error?.stack||error);}
-  });
+    const keep=new Set(Object.values(cfg.reactionRoleMessages).map(x=>x?.messageId).filter(Boolean));
+    const recent=await channel.messages.fetch({limit:100});
+    for(const candidate of recent.values()){
+      if(candidate.author.id===client.user.id&&!keep.has(candidate.id)&&candidate.embeds.some(e=>/\b<@&\d+>/.test(e.description||'')&&/<a?:[a-z0-9_]+:\d+>/i.test(e.description||''))){
+        await candidate.delete().catch(error=>console.warn('[reaction-roles] Could not remove duplicate '+candidate.id+': '+error.message));
+        console.log('[reaction-roles] Removed duplicate message '+candidate.id);
+      }
+    }
+  }catch(error){console.error('[reaction-roles] Setup failed:',error?.stack||error);}
+}
+
 
 
 // Confession skull reactions award the original submitter, even though Chug authored the post.
