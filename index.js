@@ -536,7 +536,7 @@ client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
     await guild.roles.fetch();await guild.emojis.fetch();
     const norm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
     const findRole=n=>guild.roles.cache.find(r=>norm(r.name)===norm(n));
-    const findEmoji=n=>guild.emojis.cache.find(e=>String(e.name).toLowerCase()===String(n).toLowerCase())||guild.emojis.cache.find(e=>norm(e.name)===norm(n))||guild.emojis.cache.find(e=>norm(e.name).startsWith(norm(n)));
+    const findEmoji=n=>{const key=norm(n),base=key.replace(/\d+$/,'');return guild.emojis.cache.find(e=>String(e.name).toLowerCase()===String(n).toLowerCase())||guild.emojis.cache.find(e=>norm(e.name)===key)||guild.emojis.cache.find(e=>norm(e.name)===base)||guild.emojis.cache.find(e=>norm(e.name).startsWith(base));};
     const groups=[
       {key:'colours',items:[['redstar','red'],['orangestar','orange'],['yellowstar','yellow'],['greenstar~1','green'],['bluerstar','blue'],['bluestar','cyan'],['purplestar','purple'],['pinkstar','pink'],['whitestar','white']]},
       {key:'notifications',items:[['event','games'],['revive','chat revive'],['gws','gws'],['news','news']]}
