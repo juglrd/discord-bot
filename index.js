@@ -486,6 +486,26 @@ client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
     console.log('[tos] Updated the linked TOS message '+tosMessageId+' in channel '+tosChannelId);
   }catch(error){console.error('[tos] Could not post requested embeds:',error?.stack||error);}
 
+  try{
+    const verifyChannelId='1501564596220067962';
+    const ticketChannelUrl='https://discord.com/channels/1501550544966127759/1501563902075469834';
+    const verifyChannel=await client.channels.fetch(verifyChannelId);
+    if(!verifyChannel?.isTextBased()||!verifyChannel.messages||!verifyChannel.send)throw new Error('Verification channel is not a message channel.');
+    const verifyColor=0x181818;
+    const verifyDescription='**Method 1**: Turn your camera on in vc with anyone in staff\\n**Method 2**: Create a ticket and send a picture of your face and vanity or user Afterwards you will be given **verified male** or **verified female**.';
+    const verifyEmbed=new EmbedBuilder().setColor(verifyColor).setDescription(verifyDescription);
+    const ticketRow=new ActionRowBuilder().addComponents(new ButtonBuilder().setLabel('Create Ticket').setStyle(ButtonStyle.Link).setURL(ticketChannelUrl));
+    const recent=await verifyChannel.messages.fetch({limit:30});
+    const existing=recent.find(message=>message.author.id===client.user.id&&message.embeds.some(embed=>embed.description===verifyDescription));
+    if(existing){
+      await existing.edit({content:'',embeds:[verifyEmbed],components:[ticketRow],allowedMentions:{parse:[]}});
+      console.log('[verification] Updated existing verification message '+existing.id);
+    }else{
+      const posted=await verifyChannel.send({embeds:[verifyEmbed],components:[ticketRow],allowedMentions:{parse:[]}});
+      console.log('[verification] Posted verification message '+posted.id+' in channel '+verifyChannelId);
+    }
+  }catch(error){console.error('[verification] Could not post verification message:',error?.stack||error);}
+
   try{await installAdvancedAuditLogs(client);}catch(e){console.error('[startup] audit log module failed:',e?.stack||e);}
   try{installAntiNuke(client);}catch(e){console.error('[startup] anti-nuke module failed:',e?.stack||e);}
   try{const {installModeration}=await import('./moderation-preload.js');installModeration(client);}catch(e){console.error('[startup] moderation module failed:',e?.stack||e);}
