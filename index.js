@@ -528,6 +528,7 @@ client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
   try{const {installModeration}=await import('./moderation-preload.js');installModeration(client);}catch(e){console.error('[startup] moderation module failed:',e?.stack||e);}
   try{const {installLinkSecurity}=await import('./link-security-preload.js');installLinkSecurity(client);}catch(e){console.error('[startup] link security module failed:',e?.stack||e);} await cleanupExpiredStrikes();for(const guild of client.guilds.cache.values())for(const b of Object.values(getConfig(guild.id).skullBattles||{}))if(b.status==='active')scheduleSkullBattle(guild,b.id); setInterval(()=>cleanupExpiredStrikes().catch(e=>console.error('Strike cleanup failed:',e?.message||e)),60000);try{await client.application.commands.set([]);console.log('Global slash commands cleared');for(const guild of client.guilds.cache.values()){try{const registered=await guild.commands.set(slashCommands);console.log(`Guild slash commands registered in ${guild.id}: ${registered.size}`);}catch(e){console.error(`Guild slash command registration failed in ${guild.id}:`,e?.message||e);}}}catch(e){console.error('Slash command registration failed:',e?.stack||e?.message||e);}});
 
+  client.once('ready',async()=>{
   try{
     const guildId='1501550544966127759',channelId='1520533791536582869';
     const guild=await client.guilds.fetch(guildId),channel=await client.channels.fetch(channelId);
@@ -551,6 +552,7 @@ client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
       for(const x of g.items)await msg.react(x.emoji);
     }
   }catch(error){console.error('[reaction-roles] Setup failed:',error?.stack||error);}
+  });
 
 
 // Confession skull reactions award the original submitter, even though Chug authored the post.
