@@ -508,6 +508,18 @@ client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
     }
   }catch(error){console.error('[verification] Could not post verification message:',error?.stack||error);}
 
+  try{
+    const perksChannelId='1514721339578253533';
+    const ticketChannelUrl='https://discord.com/channels/1501550544966127759/1501563902075469834';
+    const perksChannel=await client.channels.fetch(perksChannelId);
+    if(!perksChannel?.isTextBased()||!perksChannel.send)throw new Error('Friend groups channel is not a message channel.');
+    const perksDescription='**Friend Groups** If you have a **friend group**, create a ticket to claim a private vc.\n\n**Other perks are avaliable now** For more information, **make a ticket below**';
+    const perksEmbed=new EmbedBuilder().setColor(0x181818).setDescription(perksDescription);
+    const perksRow=new ActionRowBuilder().addComponents(new ButtonBuilder().setLabel('Create Ticket').setStyle(ButtonStyle.Link).setURL(ticketChannelUrl));
+    const posted=await perksChannel.send({embeds:[perksEmbed],components:[perksRow],allowedMentions:{parse:[]}});
+    console.log('[friend-groups] Posted perks embed '+posted.id+' in channel '+perksChannelId);
+  }catch(error){console.error('[friend-groups] Could not post perks embed:',error?.stack||error);}
+
   try{await installAdvancedAuditLogs(client);}catch(e){console.error('[startup] audit log module failed:',e?.stack||e);}
   try{installAntiNuke(client);}catch(e){console.error('[startup] anti-nuke module failed:',e?.stack||e);}
   try{const {installModeration}=await import('./moderation-preload.js');installModeration(client);}catch(e){console.error('[startup] moderation module failed:',e?.stack||e);}
