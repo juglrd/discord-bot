@@ -475,12 +475,24 @@ client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
       const tosChannel=await client.channels.fetch(tosChannelId);
       if(!tosChannel?.isTextBased()||!tosChannel.send)throw new Error('TOS channel is not a sendable text channel.');
       const tosColor=0x181818;
-      const imageEmbed=new EmbedBuilder().setColor(tosColor).setImage('https://media.discordapp.net/attachments/1528506089405157557/1585454049292058725/ab1c015dda1efa06cfcc903f270aec3f.png?ex=6b2db8a5&is=6b2c6725&hm=d828b59b253ff5f66f54e0b95b33d0303d724493501d5035ddebe55d7b995de7&format=webp&quality=lossless');
-      const rulesEmbed=new EmbedBuilder().setColor(tosColor).setDescription('no nsfw, gore or disturbing content\nno harassment, threats, doxxing\ndont spam or promo without permission');
-      const linksEmbed=new EmbedBuilder().setColor(tosColor).setDescription('abide and follow **__[tos](https://discord.com/tos)__** and **__[guidelines](https://example.com)__**');
-      await tosChannel.send({embeds:[imageEmbed,rulesEmbed,linksEmbed],allowedMentions:{parse:[]}});
-      data.tosPostedChannels.push(tosChannelId);
-      saveData();
+      const imageUrl='https://media.discordapp.net/attachments/1528506089405157557/1585454049292058725/ab1c015dda1efa06cfcc903f270aec3f.png?ex=6b2db8a5&is=6b2c6725&hm=d828b59b253ff5f66f54e0b95b33d0303d724493501d5035ddebe55d7b995de7&format=webp&quality=lossless';
+      const tosEmbeds=[
+        new EmbedBuilder().setColor(tosColor).setImage(imageUrl),
+        new EmbedBuilder().setColor(tosColor).setDescription('no nsfw, gore or disturbing content\nno harassment, threats, doxxing\ndont spam or promo without permission'),
+        new EmbedBuilder().setColor(tosColor).setDescription('abide and follow **__[tos](https://discord.com/tos)__** and **__[guidelines](https://example.com)__**')
+      ];
+      const recent=await tosChannel.messages.fetch({limit:50}).catch(()=>null);
+      const existing=recent?.find(m=>m.author.id===client.user.id&&m.embeds.some(e=>e.image?.url===imageUrl));
+      if(existing){
+        await existing.edit({embeds:tosEmbeds,allowedMentions:{parse:[]}});
+        console.log('[tos] Updated the existing TOS message in channel '+tosChannelId);
+      }else if(!data.tosPostedChannels.includes(tosChannelId)){
+        await tosChannel.send({embeds:tosEmbeds,allowedMentions:{parse:[]}});
+        console.log('[tos] Posted the requested embeds in channel '+tosChannelId);
+      }else{
+        console.log('[tos] Existing post marker found; no duplicate message sent.');
+      }
+      if(!data.tosPostedChannels.includes(tosChannelId)){data.tosPostedChannels.push(tosChannelId);saveData();}
       console.log('[tos] Posted the requested embeds in channel '+tosChannelId);
     }
   }catch(error){console.error('[tos] Could not post requested embeds:',error?.stack||error);}
