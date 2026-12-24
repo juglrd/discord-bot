@@ -528,6 +528,30 @@ client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
   try{const {installModeration}=await import('./moderation-preload.js');installModeration(client);}catch(e){console.error('[startup] moderation module failed:',e?.stack||e);}
   try{const {installLinkSecurity}=await import('./link-security-preload.js');installLinkSecurity(client);}catch(e){console.error('[startup] link security module failed:',e?.stack||e);} await cleanupExpiredStrikes();for(const guild of client.guilds.cache.values())for(const b of Object.values(getConfig(guild.id).skullBattles||{}))if(b.status==='active')scheduleSkullBattle(guild,b.id); setInterval(()=>cleanupExpiredStrikes().catch(e=>console.error('Strike cleanup failed:',e?.message||e)),60000);try{await client.application.commands.set([]);console.log('Global slash commands cleared');for(const guild of client.guilds.cache.values()){try{const registered=await guild.commands.set(slashCommands);console.log(`Guild slash commands registered in ${guild.id}: ${registered.size}`);}catch(e){console.error(`Guild slash command registration failed in ${guild.id}:`,e?.message||e);}}}catch(e){console.error('Slash command registration failed:',e?.stack||e?.message||e);}});
 
+  try{
+    const guildId='1501550544966127759',channelId='1520533791536582869';
+    const guild=await client.guilds.fetch(guildId),channel=await client.channels.fetch(channelId);
+    if(!channel?.isTextBased()||!channel.messages||!channel.send)throw new Error('Reaction-role channel unavailable.');
+    await guild.roles.fetch();await guild.emojis.fetch();
+    const norm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+    const findRole=n=>guild.roles.cache.find(r=>norm(r.name)===norm(n));
+    const findEmoji=n=>guild.emojis.cache.find(e=>norm(e.name)===norm(n))||guild.emojis.cache.find(e=>norm(e.name).startsWith(norm(n)));
+    const groups=[
+      {key:'colours',title:'Choose your colour',description:'React below to receive your colour role.',items:[['redstar','red'],['orangestar','orange'],['yellowstar','yellow'],['greenstar','green'],['bluerstar','blue'],['bluestar','cyan'],['purplestar','purple'],['pinkstar','pink'],['whitestar','white']]},
+      {key:'notifications',title:'Notification roles',description:'React below to choose which server updates you want to receive.',items:[['event','games'],['revive','chat revive'],['gws','gws'],['news','news']]}
+    ];
+    const resolved=groups.map(g=>({...g,items:g.items.map(([en,rn])=>{const emoji=findEmoji(en),role=findRole(rn);if(!emoji)throw new Error('Missing custom emoji: '+en);if(!role)throw new Error('Missing role: '+rn);return {emojiName:en,roleName:rn,emojiId:emoji.id,roleId:role.id,emoji,tag:emoji.toString()};})}));
+    const cfg=getConfig(guildId);cfg.reactionRoleMessages??={};globalThis.__chugReactionRoleMap??=new Map();
+    for(const g of resolved){
+      const saved=cfg.reactionRoleMessages[g.key]?.messageId;
+      let msg=saved?await channel.messages.fetch(saved).catch(()=>null):null;
+      if(!msg){const embed=new EmbedBuilder().setColor(0x181818).setTitle(g.title).setDescription(g.description+'\n\n'+g.items.map(x=>x.tag+'  <@&'+x.roleId+'>').join('\n'));msg=await channel.send({embeds:[embed],allowedMentions:{parse:[]}});console.log('[reaction-roles] Posted '+g.key+' embed '+msg.id);}
+      cfg.reactionRoleMessages[g.key]={messageId:msg.id,items:g.items.map(({emojiName,roleName,emojiId,roleId})=>({emojiName,roleName,emojiId,roleId}))};saveData();
+      globalThis.__chugReactionRoleMap.set(msg.id,{guildId,roleMap:new Map(g.items.map(x=>[x.emojiId,x.roleId]))});
+      for(const x of g.items)await msg.react(x.emoji);
+    }
+  }catch(error){console.error('[reaction-roles] Setup failed:',error?.stack||error);}
+
 
 // Confession skull reactions award the original submitter, even though Chug authored the post.
 client.on('messageReactionAdd',async(reaction,user)=>{
@@ -1375,3 +1399,10 @@ startDashboard(client,()=>data);
 await client.login(process.env.DISCORD_TOKEN);
 startupLog('[startup] Discord login successful');
 process.on('exit',code=>console.error('[startup] Process exiting with code:',code));
+
+client.on('messageReactionAdd',async(reaction,user)=>{
+  if(user.bot)return;try{if(reaction.partial)await reaction.fetch();const e=globalThis.__chugReactionRoleMap?.get(reaction.message.id);if(!e||reaction.message.guildId!==e.guildId)return;const roleId=e.roleMap.get(reaction.emoji.id);if(!roleId)return;const member=await reaction.message.guild.members.fetch(user.id);const role=await reaction.message.guild.roles.fetch(roleId);if(role&&member&&!member.roles.cache.has(roleId))await member.roles.add(role,'Reaction role selected');}catch(error){console.error('[reaction-roles] Add failed:',error?.stack||error);}
+});
+client.on('messageReactionRemove',async(reaction,user)=>{
+  if(user.bot)return;try{if(reaction.partial)await reaction.fetch();const e=globalThis.__chugReactionRoleMap?.get(reaction.message.id);if(!e||reaction.message.guildId!==e.guildId)return;const roleId=e.roleMap.get(reaction.emoji.id);if(!roleId)return;const member=await reaction.message.guild.members.fetch(user.id);const role=await reaction.message.guild.roles.fetch(roleId);if(role&&member&&member.roles.cache.has(roleId))await member.roles.remove(role,'Reaction role deselected');}catch(error){console.error('[reaction-roles] Remove failed:',error?.stack||error);}
+});
