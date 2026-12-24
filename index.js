@@ -468,6 +468,23 @@ const slashCommands=[
 ].map(c=>c.toJSON());
 
 client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
+  try{
+    const tosChannelId='1501987007411519680';
+    data.tosPostedChannels??=[];
+    if(!data.tosPostedChannels.includes(tosChannelId)){
+      const tosChannel=await client.channels.fetch(tosChannelId);
+      if(!tosChannel?.isTextBased()||!tosChannel.send)throw new Error('TOS channel is not a sendable text channel.');
+      const tosColor=0x181818;
+      const imageEmbed=new EmbedBuilder().setColor(tosColor).setImage('https://media.discordapp.net/attachments/1528506089405157557/1585454049292058725/ab1c015dda1efa06cfcc903f270aec3f.png?ex=6b2db8a5&is=6b2c6725&hm=d828b59b253ff5f66f54e0b95b33d0303d724493501d5035ddebe55d7b995de7&format=webp&quality=lossless');
+      const rulesEmbed=new EmbedBuilder().setColor(tosColor).setDescription('no nsfw, gore or disturbing content\\nno harassment, threats, doxxing\\ndont spam or promo without permission');
+      const linksEmbed=new EmbedBuilder().setColor(tosColor).setDescription('abide and follow **__[tos](https://discord.com/tos)__** and **__[guidelines](https://example.com)__**');
+      await tosChannel.send({embeds:[imageEmbed,rulesEmbed,linksEmbed],allowedMentions:{parse:[]}});
+      data.tosPostedChannels.push(tosChannelId);
+      saveData();
+      console.log('[tos] Posted the requested embeds in channel '+tosChannelId);
+    }
+  }catch(error){console.error('[tos] Could not post requested embeds:',error?.stack||error);}
+
   try{await installAdvancedAuditLogs(client);}catch(e){console.error('[startup] audit log module failed:',e?.stack||e);}
   try{installAntiNuke(client);}catch(e){console.error('[startup] anti-nuke module failed:',e?.stack||e);}
   try{const {installModeration}=await import('./moderation-preload.js');installModeration(client);}catch(e){console.error('[startup] moderation module failed:',e?.stack||e);}
