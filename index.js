@@ -536,17 +536,17 @@ client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
     await guild.roles.fetch();await guild.emojis.fetch();
     const norm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
     const findRole=n=>guild.roles.cache.find(r=>norm(r.name)===norm(n));
-    const findEmoji=n=>guild.emojis.cache.find(e=>norm(e.name)===norm(n))||guild.emojis.cache.find(e=>norm(e.name).startsWith(norm(n)));
+    const findEmoji=n=>guild.emojis.cache.find(e=>String(e.name).toLowerCase()===String(n).toLowerCase())||guild.emojis.cache.find(e=>norm(e.name)===norm(n))||guild.emojis.cache.find(e=>norm(e.name).startsWith(norm(n)));
     const groups=[
-      {key:'colours',title:'Choose your colour',description:'React below to receive your colour role.',items:[['redstar','red'],['orangestar','orange'],['yellowstar','yellow'],['greenstar','green'],['bluerstar','blue'],['bluestar','cyan'],['purplestar','purple'],['pinkstar','pink'],['whitestar','white']]},
-      {key:'notifications',title:'Notification roles',description:'React below to choose which server updates you want to receive.',items:[['event','games'],['revive','chat revive'],['gws','gws'],['news','news']]}
+      {key:'colours',items:[['redstar','red'],['orangestar','orange'],['yellowstar','yellow'],['greenstar~1','green'],['bluerstar','blue'],['bluestar','cyan'],['purplestar','purple'],['pinkstar','pink'],['whitestar','white']]},
+      {key:'notifications',items:[['event','games'],['revive','chat revive'],['gws','gws'],['news','news']]}
     ];
     const resolved=groups.map(g=>({...g,items:g.items.map(([en,rn])=>{const emoji=findEmoji(en),role=findRole(rn);if(!emoji)throw new Error('Missing custom emoji: '+en);if(!role)throw new Error('Missing role: '+rn);return {emojiName:en,roleName:rn,emojiId:emoji.id,roleId:role.id,emoji,tag:emoji.toString()};})}));
     const cfg=getConfig(guildId);cfg.reactionRoleMessages??={};globalThis.__chugReactionRoleMap??=new Map();
     for(const g of resolved){
       const saved=cfg.reactionRoleMessages[g.key]?.messageId;
       let msg=saved?await channel.messages.fetch(saved).catch(()=>null):null;
-      if(!msg){const embed=new EmbedBuilder().setColor(0x181818).setTitle(g.title).setDescription(g.description+'\n\n'+g.items.map(x=>x.tag+'  <@&'+x.roleId+'>').join('\n'));msg=await channel.send({embeds:[embed],allowedMentions:{parse:[]}});console.log('[reaction-roles] Posted '+g.key+' embed '+msg.id);}
+      const embed=new EmbedBuilder().setColor(0x181818).setDescription(g.items.map(x=>x.tag+'  <@&'+x.roleId+'>').join('\n'));\n      if(!msg){msg=await channel.send({embeds:[embed],allowedMentions:{parse:[]}});console.log('[reaction-roles] Posted '+g.key+' embed '+msg.id);}else{await msg.edit({content:'',embeds:[embed],allowedMentions:{parse:[]}});console.log('[reaction-roles] Updated '+g.key+' embed '+msg.id);}
       cfg.reactionRoleMessages[g.key]={messageId:msg.id,items:g.items.map(({emojiName,roleName,emojiId,roleId})=>({emojiName,roleName,emojiId,roleId}))};saveData();
       globalThis.__chugReactionRoleMap.set(msg.id,{guildId,roleMap:new Map(g.items.map(x=>[x.emojiId,x.roleId]))});
       for(const x of g.items)await msg.react(x.emoji);
