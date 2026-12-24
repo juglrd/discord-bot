@@ -546,7 +546,8 @@ client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
     for(const g of resolved){
       const saved=cfg.reactionRoleMessages[g.key]?.messageId;
       let msg=saved?await channel.messages.fetch(saved).catch(()=>null):null;
-      const embed=new EmbedBuilder().setColor(0x181818).setDescription(g.items.map(x=>x.tag+'  <@&'+x.roleId+'>').join('\n'));\n      if(!msg){msg=await channel.send({embeds:[embed],allowedMentions:{parse:[]}});console.log('[reaction-roles] Posted '+g.key+' embed '+msg.id);}else{await msg.edit({content:'',embeds:[embed],allowedMentions:{parse:[]}});console.log('[reaction-roles] Updated '+g.key+' embed '+msg.id);}
+      const embed=new EmbedBuilder().setColor(0x181818).setDescription(g.items.map(x=>x.tag+'  <@&'+x.roleId+'>').join('\n'));
+      if(!msg){msg=await channel.send({embeds:[embed],allowedMentions:{parse:[]}});console.log('[reaction-roles] Posted '+g.key+' embed '+msg.id);}else{await msg.edit({content:'',embeds:[embed],allowedMentions:{parse:[]}});console.log('[reaction-roles] Updated '+g.key+' embed '+msg.id);}
       cfg.reactionRoleMessages[g.key]={messageId:msg.id,items:g.items.map(({emojiName,roleName,emojiId,roleId})=>({emojiName,roleName,emojiId,roleId}))};saveData();
       globalThis.__chugReactionRoleMap.set(msg.id,{guildId,roleMap:new Map(g.items.map(x=>[x.emojiId,x.roleId]))});
       for(const x of g.items)await msg.react(x.emoji);
