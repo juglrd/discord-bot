@@ -495,11 +495,13 @@ client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
     const verifyDescription='**Method 1**: Turn your camera on in vc with anyone in staff\n**Method 2**: Create a ticket and send a picture of your face and vanity or user Afterwards you will be given **verified male** or **verified female**.';
     const verifyEmbed=new EmbedBuilder().setColor(verifyColor).setDescription(verifyDescription);
     const ticketRow=new ActionRowBuilder().addComponents(new ButtonBuilder().setLabel('Create Ticket').setStyle(ButtonStyle.Link).setURL(ticketChannelUrl));
-    const recent=await verifyChannel.messages.fetch({limit:30});
-    const existing=recent.find(message=>message.author.id===client.user.id&&message.embeds.some(embed=>embed.description===verifyDescription));
+    const verificationMessageId='1585457869745029323';
+    let existing=null;
+    try{existing=await verifyChannel.messages.fetch(verificationMessageId);}catch(fetchError){if(fetchError?.code!==10008)throw fetchError;}
     if(existing){
+      if(existing.author.id!==client.user.id)throw new Error('The linked verification message was not authored by Chug; refusing to edit another account\'s message.');
       await existing.edit({content:'',embeds:[verifyEmbed],components:[ticketRow],allowedMentions:{parse:[]}});
-      console.log('[verification] Updated existing verification message '+existing.id);
+      console.log('[verification] Updated linked verification message '+existing.id);
     }else{
       const posted=await verifyChannel.send({embeds:[verifyEmbed],components:[ticketRow],allowedMentions:{parse:[]}});
       console.log('[verification] Posted verification message '+posted.id+' in channel '+verifyChannelId);
