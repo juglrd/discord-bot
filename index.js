@@ -516,7 +516,7 @@ client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
     if(!perksChannel?.isTextBased()||!perksChannel.messages)throw new Error('Friend groups channel is not a message channel.');
     const perksMessage=await perksChannel.messages.fetch(perksMessageId);
     if(perksMessage.author.id!==client.user.id)throw new Error('The linked friend groups message was not authored by Chug; refusing to edit another account\'s message.');
-    const perksDescription='**Friend Groups**\nIf you have a **friend group**, create a ticket to claim a role and private vc.\n\\\n**Other perks are available now**\nFor more information, **make a ticket below**';
+    const perksDescription='**Friend Groups**\nIf you have a **friend group**, create a ticket to claim a role and private vc.\n\n**Other perks are available now**\nFor more information, **make a ticket below**';
     const perksEmbed=new EmbedBuilder().setColor(0x181818).setDescription(perksDescription);
     const perksRow=new ActionRowBuilder().addComponents(new ButtonBuilder().setLabel('Create Ticket').setStyle(ButtonStyle.Link).setURL(ticketChannelUrl));
     await perksMessage.edit({content:'',embeds:[perksEmbed],components:[perksRow],allowedMentions:{parse:[]}});
