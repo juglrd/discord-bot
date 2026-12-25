@@ -492,7 +492,7 @@ client.once('ready',async()=>{console.log(`Logged in as ${client.user.tag}`);
     const verifyChannel=await client.channels.fetch(verifyChannelId);
     if(!verifyChannel?.isTextBased()||!verifyChannel.messages||!verifyChannel.send)throw new Error('Verification channel is not a message channel.');
     const verifyColor=0x181818;
-    const verifyDescription='**Method 1**: Turn your camera on in vc with anyone in staff\n**Method 2**: Create a ticket and send a picture of your face and vanity or user Afterwards you will be given **verified male** or **verified female**.';
+    const verifyDescription='**Method 1**: Turn your camera on in vc with anyone in staff\n**Method 2**: Create a ticket and send a picture of your face and vanity or user\n\nAfterwards you will be given **verified male** or **verified female**.';
     const verifyEmbed=new EmbedBuilder().setColor(verifyColor).setDescription(verifyDescription);
     const ticketRow=new ActionRowBuilder().addComponents(new ButtonBuilder().setLabel('Create Ticket').setStyle(ButtonStyle.Link).setURL(ticketChannelUrl));
     const verificationMessageId='1585457869745029323';
