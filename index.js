@@ -737,7 +737,7 @@ async function handleConfessionSubmission(i,reveal,raw,image){
   const confessionNumber=refreshConfessionCounter(cfg)+1;
   cfg.confessionCount=confessionNumber;
   saveData();
-  const embed=brandEmbed(new EmbedBuilder().setColor(UI.panel).setTitle('Confession #'+confessionNumber).setTimestamp(),(i.guild.name||'Server')+' • Chug Confessions');
+  const embed=new EmbedBuilder().setColor(UI.panel).setTitle('Confession #'+confessionNumber).setTimestamp();
   if(safeMessage)embed.setDescription(safeMessage);
   if(imageName)embed.setImage('attachment://'+imageName);
   if(reveal)embed.addFields({name:'Submitted by',value:'<@'+i.user.id+'>'}).setThumbnail(i.user.displayAvatarURL({size:256,dynamic:true}));
