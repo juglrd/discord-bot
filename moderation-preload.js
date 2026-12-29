@@ -58,16 +58,18 @@ async function combinedModeration(text,attachments,c){
   const images=attachments.filter(a=>a.contentType&&IMAGE_TYPES.has(a.contentType)&&a.contentType!=='image/gif').slice(0,8);
   const gifs=attachments.filter(a=>a.contentType==='image/gif'||/\.gif(?:\?|$)/i.test(a.url||''));
   const gifUrls=extractGifUrls(text);
-  const key='mod:'+norm(text)+'|'+images.map(a=>a.url.split('?')[0]).join('|');
+  const key='mod:images|'+images.map(a=>a.url.split('?')[0]).join('|');
   const hit=cached(key);
   if(hit)return reasons(hit,c);
-  if(text&&(c.goreFilter||c.nsfwFilter)){
+  // NSFW filtering is media-only: never classify ordinary message text for sexual content.
+  // Keep text moderation for graphic gore only.
+  if(text&&c.goreFilter){
     const r=await api(()=>openai.moderations.create({
       model:'omni-moderation-latest',
       input:[{type:'text',text:text.slice(0,4000)}]
     }));
     const result=r.results?.[0];
-    const textReasons=reasons(result,c);
+    const textReasons=reasons(result,{...c,nsfwFilter:false});
     if(textReasons.length)return textReasons;
   }
   if(images.length){
