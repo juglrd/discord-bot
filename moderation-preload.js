@@ -94,8 +94,37 @@ async function combinedModeration(text,attachments,c){
 }
 async function aiContextCheck(text,c){if(!openai||!text||text.length<3||!c.goreFilter)return [];const key=`ctx:${norm(text)}`;const hit=cached(key);if(hit!==null)return Array.isArray(hit)?hit:[];try{const r=await api(()=>openai.responses.create({model:'gpt-6-luna',input:[{role:'system',content:'You are a strict Discord safety classifier. Return only JSON with nsfw and gore booleans. Classify the meaning and context of the text, not isolated words. nsfw=true only for sexually explicit or strongly sexual content; gore=true only for graphic descriptions of severe injury, mutilation, dismemberment, or explicit bloody violence. Do not flag ordinary profanity, insults, harmless numbers, news/history discussion, medical/educational discussion, game/movie references without graphic detail, or non-graphic fictional references.'},{role:'user',content:text.slice(0,2500)}],text:{format:{type:'json_schema',name:'safety',strict:true,schema:{type:'object',properties:{nsfw:{type:'boolean'},gore:{type:'boolean'}},required:['nsfw','gore'],additionalProperties:false}}}}));const result=JSON.parse(r.output_text||'{"nsfw":false,"gore":false}');const reasons=[];if(c.goreFilter&&result.gore)reasons.push('graphic violence/gore');put(key,reasons);return reasons;}catch(e){console.error('[mod] context classifier failed:',e?.message||e);return [];}}
 async function repostScan(message){const key=message.guild.id+':'+message.author.id,arr=historyRuntime.get(key)||[],now=Date.now();while(arr.length&&now-arr[0].time>20000)arr.shift();const fp=spamFingerprint(message.content||'');const match=arr.find(x=>fp&&x.fp&&similarity(fp,x.fp)>=SIMILARITY_THRESHOLD);if(match){const deleted=await message.delete().then(()=>true).catch(()=>false);if(deleted){addHistory(message.guild.id,message.author.id,{type:'Delete-and-repost',channelId:message.channel.id,messageId:message.id,details:{reason:'Content closely matched a message recently deleted by the bot'}});addEvent(message.guild.id,message.channel.id,'Delete-and-repost');await log(message.guild,'🔁 Delete-and-repost blocked',message.author+' • **Channel:** <#'+message.channel.id+'>\n**Reason:** Closely matched content recently deleted by the bot.',0xed4245);}return deleted;}return false;}
+const NSFW_LINK_DOMAINS = new Set([
+  'pornhub.com','xvideos.com','xnxx.com','xhamster.com','redtube.com','youporn.com',
+  'tube8.com','spankbang.com','eporner.com','hqporner.com','sex.com','chaturbate.com',
+  'stripchat.com','myfreecams.com','livejasmin.com','onlyfans.com','fansly.com',
+  'manyvids.com','fapello.com','rule34.xxx','e621.net','nhentai.net','hanime.tv'
+]);
+function containsNsfwLink(text=''){
+  const candidates = String(text||'').match(/(?:https?:\/\/|www\.)[^\s<>]+|(?:^|[\s(])(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s<>]*)?/gi) || [];
+  for (let raw of candidates) {
+    raw = raw.replace(/[),.!?;:'"\]}]+$/,'');
+    try {
+      const url = new URL(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw);
+      const host = url.hostname.toLowerCase().replace(/^www\./,'');
+      if ([...NSFW_LINK_DOMAINS].some(domain => host === domain || host.endsWith('.' + domain))) return host;
+    } catch {}
+  }
+  return null;
+}
 async function contentScan(message){
   if(!message.guild||channelMode(message.guild.id,message.channel.id)==='off')return;
+  const nsfwHost = containsNsfwLink(message.content || '');
+  if (nsfwHost) {
+    const deleted = await message.delete().then(() => true).catch(() => false);
+    if (deleted) {
+      addHistory(message.guild.id,message.author.id,{type:'NSFW link',channelId:message.channel.id,messageId:message.id,details:{reason:'Link to a blocked adult-content domain: '+nsfwHost}});
+      addEvent(message.guild.id,message.channel.id,'NSFW link');
+      const d=dashboard.get(message.guild.id)||{};d.removed=(d.removed||0)+1;dashboard.set(message.guild.id,d);
+      await log(message.guild,'🔞 Adult-content link removed',message.author+' • **Channel:** <#'+message.channel.id+'>\n**Domain:** '+nsfwHost+'\n**Action:** Message deleted.',0xed4245);
+    }
+    return;
+  }
   const c=cfg(message.guild.id);
   try{
     const text=message.content?.trim()||'',attachments=[...message.attachments.values()];
