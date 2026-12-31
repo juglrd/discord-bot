@@ -112,19 +112,21 @@ function containsNsfwLink(text=''){
   }
   return null;
 }
+async function blockNsfwLink(message){
+  if(!message.guild||channelMode(message.guild.id,message.channel.id)==='off')return false;
+  const nsfwHost=containsNsfwLink(message.content||'');
+  if(!nsfwHost)return false;
+  const deleted=await message.delete().then(()=>true).catch(e=>{console.error('[mod] NSFW link deletion failed:',e?.message||e);return false;});
+  if(deleted){
+    addHistory(message.guild.id,message.author.id,{type:'NSFW link',channelId:message.channel.id,messageId:message.id,details:{reason:'Link to a blocked adult-content domain: '+nsfwHost}});
+    addEvent(message.guild.id,message.channel.id,'NSFW link');
+    const d=dashboard.get(message.guild.id)||{};d.removed=(d.removed||0)+1;dashboard.set(message.guild.id,d);
+    await log(message.guild,'🔞 Adult-content link removed',message.author+' • **Channel:** <#'+message.channel.id+'>\\n**Domain:** '+nsfwHost+'\\n**Action:** Message deleted.',0xed4245);
+  }
+  return true;
+}
 async function contentScan(message){
   if(!message.guild||channelMode(message.guild.id,message.channel.id)==='off')return;
-  const nsfwHost = containsNsfwLink(message.content || '');
-  if (nsfwHost) {
-    const deleted = await message.delete().then(() => true).catch(() => false);
-    if (deleted) {
-      addHistory(message.guild.id,message.author.id,{type:'NSFW link',channelId:message.channel.id,messageId:message.id,details:{reason:'Link to a blocked adult-content domain: '+nsfwHost}});
-      addEvent(message.guild.id,message.channel.id,'NSFW link');
-      const d=dashboard.get(message.guild.id)||{};d.removed=(d.removed||0)+1;dashboard.set(message.guild.id,d);
-      await log(message.guild,'🔞 Adult-content link removed',message.author+' • **Channel:** <#'+message.channel.id+'>\n**Domain:** '+nsfwHost+'\n**Action:** Message deleted.',0xed4245);
-    }
-    return;
-  }
   const c=cfg(message.guild.id);
   try{
     const text=message.content?.trim()||'',attachments=[...message.attachments.values()];
@@ -234,6 +236,7 @@ export function installModeration(client){
     const d=dashboard.get(m.guild.id)||{};
     d.scans=(d.scans||0)+1;
     dashboard.set(m.guild.id,d);
+    if(await blockNsfwLink(m))return;
     if(await privacyProtectionScan(m))return;
     if(await activeSpamScan(m))return;
     const imageBlocked=await imageSpamScan(m);
@@ -246,6 +249,7 @@ export function installModeration(client){
   client.on('messageUpdate',async(oldM,newM)=>{
     if(!newM.inGuild()||newM.author?.bot)return;
     await newM.fetch().catch(()=>{});
+    if(await blockNsfwLink(newM))return;
     if(await privacyProtectionScan(newM))return;
     if(newM.content!==oldM.content&&await activeSpamScan(newM))return;
     enqueue(()=>contentScan(newM));
